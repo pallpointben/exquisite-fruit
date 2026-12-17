@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "simulate": "pnpm --filter @exquisite-fruit/simulate start"
   },
   "devDependencies": {
     "typescript": "^7.1.2",

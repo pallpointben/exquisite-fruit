@@ -43,8 +43,11 @@ export interface RoomDeps {
  */
 export class Room {
   private queue: Promise<void> = Promise.resolve();
+  private readonly deps: RoomDeps;
 
-  constructor(private readonly deps: RoomDeps) {}
+  constructor(deps: RoomDeps) {
+    this.deps = deps;
+  }
 
   handleMessage(connectionId: string, raw: string): Promise<void> {
     return this.serialize(() => this.process(connectionId, raw));

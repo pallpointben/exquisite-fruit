@@ -1,0 +1,16 @@
+{
+  "name": "@exquisite-fruit/simulate",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/main.ts"
+  },
+  "dependencies": {
+    "@exquisite-fruit/core": "workspace:*",
+    "@exquisite-fruit/protocol": "workspace:*",
+    "@exquisite-fruit/room": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22"
+  }
+}
