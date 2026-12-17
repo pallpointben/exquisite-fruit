@@ -1,42 +1,32 @@
 import { useEffect, useState } from "react";
-import {
-  guesserSeat,
-  hasSubmitted,
-  QUESTION_WORDS,
-  readerSeat,
-  sheetHeldBy,
-  sheetReadBy,
-  WRITERS,
-  writerSeat,
-  type Game,
-  type RoomState,
-} from "@exquisite-fruit/core";
-import type { RoomSnapshot } from "@exquisite-fruit/room";
-
-interface AdminRoom {
-  code: string;
-  createdAt: number;
-  snapshot: RoomSnapshot | null;
-}
+import { phaseSummary, timeAgo, type AdminRoom } from "./model.ts";
+import { RoomView } from "./RoomView.tsx";
 
 const POLL_MS = 1000;
+const SELECTED_KEY = "exquisite-fruit:admin:selected";
 
 export function Admin() {
   const [rooms, setRooms] = useState<AdminRoom[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [paused, setPaused] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
+  const [now, setNow] = useState(Date.now());
+  const [selected, setSelected] = useState<string | null>(() => localStorage.getItem(SELECTED_KEY));
+  const [filter, setFilter] = useState("");
 
   useEffect(() => {
+    if (paused) return;
     let cancelled = false;
     async function poll() {
       try {
         const response = await fetch("/api/admin/rooms");
-        if (response.status === 404) throw new Error("Admin is disabled. Run the server with pnpm dev:server.");
+        if (response.status === 404) throw new Error("disabled");
         if (!response.ok) throw new Error(`${response.status} ${await response.text()}`);
         const data = (await response.json()) as AdminRoom[];
-        if (!cancelled) {
-          setRooms(data);
-          setError(null);
-        }
+        if (cancelled) return;
+        setRooms(data);
+        setError(null);
+        setUpdatedAt(Date.now());
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : String(e));
       }
@@ -47,207 +37,105 @@ export function Admin() {
       cancelled = true;
       clearInterval(timer);
     };
+  }, [paused]);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
   }, []);
 
-  return (
-    <main>
-      <h1>Admin</h1>
-      {error && <p role="alert">{error}</p>}
-      {rooms?.length === 0 && <p>No rooms.</p>}
-      {rooms?.map((room) => <RoomAdmin key={room.code} room={room} />)}
-    </main>
-  );
-}
+  function select(code: string) {
+    localStorage.setItem(SELECTED_KEY, code);
+    setSelected(code);
+  }
 
-function RoomAdmin({ room }: { room: AdminRoom }) {
-  const snapshot = room.snapshot;
-  const state = snapshot?.state;
+  const visible = (rooms ?? []).filter((r) => {
+    const q = filter.trim().toLowerCase();
+    if (!q) return true;
+    const names = r.snapshot?.state?.players.map((p) => p.name.toLowerCase()) ?? [];
+    return r.code.toLowerCase().includes(q) || names.some((n) => n.includes(q));
+  });
+  const current = rooms?.find((r) => r.code === selected) ?? rooms?.[0] ?? null;
+  const stale = updatedAt !== null && now - updatedAt > 5000;
+
   return (
-    <section>
-      <h2>Room {room.code}</h2>
-      <p>Created {new Date(room.createdAt).toLocaleString()}</p>
-      {!snapshot ? (
-        <p>No data.</p>
-      ) : !state ? (
-        <p>Created; nobody has joined.</p>
+    <div className="admin">
+      <header className="topbar">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden>◆</span> Exquisite Fruit <span className="muted">admin</span>
+        </div>
+        <div className="topbar-right">
+          <span className={`live ${paused ? "paused" : error || stale ? "error" : "ok"}`}>
+            <span className="live-dot" />
+            {paused ? "Paused" : error ? "Disconnected" : "Live"}
+            {updatedAt && <span className="muted"> · updated {timeAgo(updatedAt, now)}</span>}
+          </span>
+          <button className="btn" onClick={() => setPaused((p) => !p)}>
+            {paused ? "Resume" : "Pause"}
+          </button>
+        </div>
+      </header>
+
+      {error === "disabled" ? (
+        <div className="empty-state">
+          <h2>Admin is disabled</h2>
+          <p>
+            The admin API is only available in local development. Start the server with <code>pnpm dev:server</code>,
+            which sets <code>ADMIN_ENABLED=true</code>.
+          </p>
+        </div>
       ) : (
-        <>
-          <StateMachine state={state} />
-          <Players state={state} snapshot={snapshot} />
-          {state.game && <Sheets state={state} game={state.game} />}
-        </>
+        <div className="layout">
+          <aside className="sidebar">
+            <input
+              className="search"
+              placeholder="Filter by code or player"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+            <div className="sidebar-count muted">
+              {rooms ? `${visible.length} of ${rooms.length} rooms` : "Loading…"}
+            </div>
+            <nav className="room-list">
+              {visible.map((room) => {
+                const state = room.snapshot?.state;
+                const phase = phaseSummary(state);
+                const total = state?.players.length ?? 0;
+                const online = room.snapshot?.online.length ?? 0;
+                return (
+                  <button
+                    key={room.code}
+                    className={`room-item ${room.code === current?.code ? "selected" : ""}`}
+                    onClick={() => select(room.code)}
+                  >
+                    <span className="room-item-top">
+                      <span className="code">{room.code}</span>
+                      <span className={`badge tone-${phase.tone}`}>{phase.label}</span>
+                    </span>
+                    <span className="room-item-meta muted">
+                      <span className={online > 0 ? "online-count" : ""}>{online}</span>/{total} online ·{" "}
+                      {timeAgo(room.createdAt, now)}
+                    </span>
+                  </button>
+                );
+              })}
+            </nav>
+          </aside>
+          <main className="content">
+            {error && error !== "disabled" && <div className="banner">Polling failed: {error}</div>}
+            {current ? (
+              <RoomView key={current.code} room={current} now={now} />
+            ) : (
+              rooms && (
+                <div className="empty-state">
+                  <h2>No rooms yet</h2>
+                  <p>Create a room from the game to see it here.</p>
+                </div>
+              )
+            )}
+          </main>
+        </div>
       )}
-      <details>
-        <summary>Raw snapshot</summary>
-        <pre>{JSON.stringify(snapshot, null, 2)}</pre>
-      </details>
-    </section>
-  );
-}
-
-function nameLookup(state: RoomState) {
-  return (id: string | undefined) => state.players.find((p) => p.id === id)?.name ?? "?";
-}
-
-function StateMachine({ state }: { state: RoomState }) {
-  const game = state.game;
-  const nameOf = nameLookup(state);
-  const n = game?.seating.length ?? 0;
-
-  const steps: string[] = [
-    "Lobby",
-    "Answering",
-    ...Array.from({ length: WRITERS }, (_, i) => `Writing pass ${i + 1}`),
-  ];
-  if (game) {
-    for (let turn = 0; turn < n; turn++) {
-      const reader = (game.firstReaderSeat + turn) % n;
-      steps.push(`Reading turn ${turn + 1}: ${nameOf(game.seating[reader])} reads to ${nameOf(game.seating[(reader + 1) % n])}`);
-    }
-  } else {
-    steps.push("Reading (one turn per player)");
-  }
-  steps.push("Finished");
-
-  let current = 0;
-  let detail = "";
-  if (game) {
-    switch (game.phase) {
-      case "answering":
-      case "writing": {
-        current = game.phase === "answering" ? 1 : 1 + game.pass;
-        const waiting = game.seating.filter((_, seat) => !hasSubmitted(game, seat));
-        detail = `waiting on ${waiting.map(nameOf).join(", ") || "nobody"}`;
-        break;
-      }
-      case "reading":
-        current = 2 + WRITERS + game.readerTurn;
-        detail = game.revealed ? "revealed" : "not revealed";
-        break;
-      case "finished":
-        current = steps.length - 1;
-        break;
-    }
-  }
-
-  return (
-    <>
-      <h3>State machine</h3>
-      <ol>
-        {steps.map((step, i) => (
-          <li key={i}>
-            {step}
-            {i === current && ` ← current${detail ? ` (${detail})` : ""}`}
-          </li>
-        ))}
-      </ol>
-    </>
-  );
-}
-
-function playerStatus(game: Game, seat: number, nameOf: (id: string | undefined) => string): string {
-  switch (game.phase) {
-    case "answering":
-      return hasSubmitted(game, seat) ? "answered" : "writing answer";
-    case "writing": {
-      const author = nameOf(game.seating[sheetHeldBy(game, seat)]);
-      return `holding ${author}'s sheet, ${hasSubmitted(game, seat) ? "submitted" : "writing"}`;
-    }
-    case "reading":
-      if (seat === readerSeat(game)) return "reader";
-      if (seat === guesserSeat(game)) return "guesser";
-      return "";
-    case "finished":
-      return "";
-  }
-}
-
-function Players({ state, snapshot }: { state: RoomState; snapshot: RoomSnapshot }) {
-  const game = state.game;
-  const nameOf = nameLookup(state);
-  const order = game ? game.seating : state.players.map((p) => p.id);
-  return (
-    <>
-      <h3>Players</h3>
-      <table>
-        <thead>
-          <tr>
-            <th>{game ? "Seat" : "#"}</th>
-            <th>Name</th>
-            <th>Id</th>
-            <th>Host</th>
-            <th>Online</th>
-            <th>Sessions</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {order.map((id, i) => (
-            <tr key={id}>
-              <td>{i}</td>
-              <td>{nameOf(id)}</td>
-              <td>{id}</td>
-              <td>{id === state.hostId ? "yes" : ""}</td>
-              <td>{snapshot.online.includes(id) ? "yes" : "no"}</td>
-              <td>{snapshot.sessionsPerPlayer[id] ?? 0}</td>
-              <td>{game ? playerStatus(game, i, nameOf) : ""}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {state.players.some((p) => game && !game.seating.includes(p.id)) && (
-        <p>
-          Joined after this game:{" "}
-          {state.players.filter((p) => !game!.seating.includes(p.id)).map((p) => p.name).join(", ")}
-        </p>
-      )}
-    </>
-  );
-}
-
-function Sheets({ state, game }: { state: RoomState; game: Game }) {
-  const nameOf = nameLookup(state);
-  const n = game.seating.length;
-  const reading = game.phase === "reading" ? sheetReadBy(game, readerSeat(game)) : -1;
-
-  return (
-    <>
-      <h3>Sheets</h3>
-      {game.sheets.map((sheet, i) => {
-        const reader = (i + WRITERS) % n;
-        const notes = [
-          game.phase === "answering" || game.phase === "writing"
-            ? `held by ${nameOf(game.seating[(i + game.pass) % n])}`
-            : null,
-          `read by ${nameOf(game.seating[reader])} to ${nameOf(game.seating[(reader + 1) % n])}`,
-          i === reading ? "being read now" : null,
-        ].filter(Boolean);
-        const rows = Array.from({ length: QUESTION_WORDS / 2 }, (_, r) => [2 * r, 2 * r + 1]);
-        return (
-          <div key={i}>
-            <h4>
-              Sheet {i}: started by {nameOf(game.seating[i])} ({notes.join("; ")})
-            </h4>
-            <table>
-              <tbody>
-                {rows.map((cells, r) => (
-                  <tr key={r}>
-                    {cells.map((cell) => (
-                      <td key={cell}>
-                        {sheet.words[cell] !== undefined &&
-                          `${sheet.words[cell]} (${nameOf(game.seating[writerSeat(game, i, cell)])})`}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-                <tr>
-                  <td colSpan={2}>{sheet.answer ?? "(no answer yet)"}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        );
-      })}
-    </>
+    </div>
   );
 }
