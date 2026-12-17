@@ -4,6 +4,7 @@
     { "path": "packages/core" },
     { "path": "packages/protocol" },
     { "path": "packages/room" },
-    { "path": "packages/simulate" }
+    { "path": "packages/simulate" },
+    { "path": "packages/adapter-cloudflare" }
   ]
 }

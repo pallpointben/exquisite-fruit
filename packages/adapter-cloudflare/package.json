@@ -1,0 +1,17 @@
+{
+  "name": "@exquisite-fruit/adapter-cloudflare",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "types": "wrangler types"
+  },
+  "dependencies": {
+    "@exquisite-fruit/protocol": "workspace:*",
+    "@exquisite-fruit/room": "workspace:*"
+  },
+  "devDependencies": {
+    "wrangler": "^4.176.0"
+  }
+}

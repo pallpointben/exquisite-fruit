@@ -5,7 +5,8 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -b",
-    "simulate": "pnpm --filter @exquisite-fruit/simulate start"
+    "simulate": "pnpm --filter @exquisite-fruit/simulate start",
+    "dev:server": "pnpm --filter @exquisite-fruit/adapter-cloudflare dev"
   },
   "devDependencies": {
     "typescript": "^7.1.2",
