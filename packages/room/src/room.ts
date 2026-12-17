@@ -2,7 +2,8 @@ import { apply, createRoom, viewFor, type Action, type RoomState } from "@exquis
 import { parseClientMessage, type ClientMessage, type ServerMessage } from "@exquisite-fruit/protocol";
 
 export interface StoredRoom {
-  state: RoomState;
+  /** null after the room is created but before anyone has joined. */
+  state: RoomState | null;
   /** Session token → player id. */
   sessions: Record<string, string>;
 }
@@ -49,6 +50,16 @@ export class Room {
     this.deps = deps;
   }
 
+  /** Claims this room. Returns false if it already exists. */
+  create(): Promise<boolean> {
+    let created = false;
+    return this.serialize(async () => {
+      if (await this.deps.store.load()) return;
+      await this.deps.store.save({ state: null, sessions: {} });
+      created = true;
+    }).then(() => created);
+  }
+
   handleMessage(connectionId: string, raw: string): Promise<void> {
     return this.serialize(() => this.process(connectionId, raw));
   }
@@ -57,7 +68,7 @@ export class Room {
   handleClose(): Promise<void> {
     return this.serialize(async () => {
       const room = await this.deps.store.load();
-      if (room) this.broadcast(room.state);
+      if (room?.state) this.broadcast(room.state);
     });
   }
 
@@ -80,7 +91,7 @@ export class Room {
     if (message.type === "resume") return this.resume(connectionId, message.token, room);
 
     const playerId = connections.playerOf(connectionId);
-    if (!room || !playerId) {
+    if (!room?.state || !playerId) {
       connections.send(connectionId, { type: "error", message: "Join first" });
       return;
     }
@@ -105,7 +116,7 @@ export class Room {
     } else {
       await this.deps.store.save(room);
     }
-    this.broadcast(room.state);
+    this.broadcast(result.state);
   }
 
   private toAction(
@@ -135,9 +146,13 @@ export class Room {
       connections.send(connectionId, { type: "error", message: "Already joined" });
       return;
     }
+    if (!room) {
+      connections.send(connectionId, { type: "roomNotFound" });
+      return;
+    }
     const player = { id: random.id(), name };
     let state: RoomState;
-    if (room) {
+    if (room.state) {
       const result = apply(room.state, { type: "join", player });
       if (!result.ok) {
         connections.send(connectionId, { type: "error", message: result.error });
@@ -152,7 +167,7 @@ export class Room {
       state = createRoom({ id: player.id, name: name.trim() });
     }
     const token = random.id();
-    await this.deps.store.save({ state, sessions: { ...room?.sessions, [token]: player.id } });
+    await this.deps.store.save({ state, sessions: { ...room.sessions, [token]: player.id } });
     connections.attach(connectionId, player.id);
     connections.send(connectionId, { type: "welcome", playerId: player.id, token });
     this.broadcast(state);
@@ -160,8 +175,12 @@ export class Room {
 
   private async resume(connectionId: string, token: string, room: StoredRoom | null): Promise<void> {
     const { connections } = this.deps;
-    const playerId = room && Object.hasOwn(room.sessions, token) ? room.sessions[token] : undefined;
-    if (!room || !playerId) {
+    if (!room) {
+      connections.send(connectionId, { type: "roomNotFound" });
+      return;
+    }
+    const playerId = Object.hasOwn(room.sessions, token) ? room.sessions[token] : undefined;
+    if (!room.state || !playerId) {
       connections.send(connectionId, { type: "sessionNotFound" });
       return;
     }

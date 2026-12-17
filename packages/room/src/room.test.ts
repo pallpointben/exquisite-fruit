@@ -4,7 +4,7 @@ import type { ClientMessage, ServerMessage } from "@exquisite-fruit/protocol";
 import { MemoryConnections, MemoryStore } from "./memory.ts";
 import { Room, type Random } from "./room.ts";
 
-function setup() {
+async function setup() {
   const store = new MemoryStore();
   const connections = new MemoryConnections();
   let counter = 0;
@@ -13,6 +13,7 @@ function setup() {
     shuffle: (items) => [...items].reverse(),
   };
   const room = new Room({ store, connections, random });
+  await room.create();
   const send = (connectionId: string, message: ClientMessage) =>
     room.handleMessage(connectionId, JSON.stringify(message));
   const inbox = (connectionId: string) => connections.inbox.get(connectionId)!;
@@ -30,7 +31,7 @@ function setup() {
   return { store, connections, random, room, send, inbox, last, lastState, welcome };
 }
 
-async function joinAll(t: ReturnType<typeof setup>, n: number): Promise<string[]> {
+async function joinAll(t: Awaited<ReturnType<typeof setup>>, n: number): Promise<string[]> {
   const conns = Array.from({ length: n }, (_, i) => `c${i}`);
   for (const [i, c] of conns.entries()) {
     t.connections.connect(c);
@@ -40,8 +41,22 @@ async function joinAll(t: ReturnType<typeof setup>, n: number): Promise<string[]
 }
 
 describe("Room", () => {
+  it("can only be created once", async () => {
+    const t = await setup();
+    expect(await t.room.create()).toBe(false);
+  });
+
+  it("rejects joining or resuming a room that was never created", async () => {
+    const connections = new MemoryConnections();
+    const room = new Room({ store: new MemoryStore(), connections, random: { id: () => "x", shuffle: (a) => [...a] } });
+    connections.connect("c0");
+    await room.handleMessage("c0", JSON.stringify({ type: "join", name: "A" }));
+    await room.handleMessage("c0", JSON.stringify({ type: "resume", token: "t" }));
+    expect(connections.inbox.get("c0")).toEqual([{ type: "roomNotFound" }, { type: "roomNotFound" }]);
+  });
+
   it("makes the first joiner the host and broadcasts state to everyone", async () => {
-    const t = setup();
+    const t = await setup();
     const conns = await joinAll(t, 3);
     const host = t.welcome("c0").playerId;
     for (const c of conns) {
@@ -53,7 +68,7 @@ describe("Room", () => {
   });
 
   it("rejects malformed messages and actions before joining", async () => {
-    const t = setup();
+    const t = await setup();
     t.connections.connect("c0");
     await t.room.handleMessage("c0", "not json");
     expect(t.last("c0")).toEqual({ type: "error", message: "Malformed message" });
@@ -64,7 +79,7 @@ describe("Room", () => {
   });
 
   it("sends errors only to the offending connection", async () => {
-    const t = setup();
+    const t = await setup();
     await joinAll(t, 2);
     const before = t.inbox("c0").length;
     t.connections.connect("c2");
@@ -74,7 +89,7 @@ describe("Room", () => {
   });
 
   it("resumes a session on a new connection and tracks who is online", async () => {
-    const t = setup();
+    const t = await setup();
     await joinAll(t, 3);
     const { token, playerId } = t.welcome("c1");
 
@@ -90,7 +105,7 @@ describe("Room", () => {
   });
 
   it("tells clients with an unknown token to join again", async () => {
-    const t = setup();
+    const t = await setup();
     await joinAll(t, 1);
     t.connections.connect("cx");
     await t.send("cx", { type: "resume", token: "bogus" });
@@ -100,7 +115,7 @@ describe("Room", () => {
   });
 
   it("forgets the session when a player leaves", async () => {
-    const t = setup();
+    const t = await setup();
     await joinAll(t, 3);
     const { token, playerId } = t.welcome("c2");
     await t.send("c2", { type: "leave" });
@@ -115,7 +130,7 @@ describe("Room", () => {
   });
 
   it("plays a full game, surviving a restart, without leaking hidden sheets", async () => {
-    const t = setup();
+    const t = await setup();
     const conns = await joinAll(t, 9);
     const answers = new Map(conns.map((c, i) => [c, `Answer number ${i}`]));
     await t.send("c0", { type: "start" });

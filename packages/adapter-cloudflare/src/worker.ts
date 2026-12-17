@@ -2,10 +2,12 @@ import { DurableObject } from "cloudflare:workers";
 import { Room, type Connections, type Random, type StoredRoom } from "@exquisite-fruit/room";
 import type { ServerMessage } from "@exquisite-fruit/protocol";
 
-const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+// Excludes 0/O, 1/I/L to avoid misreading codes.
+const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const CODE_LENGTH = 5;
 const CODE_PATTERN = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`);
 const STORAGE_KEY = "room";
+const MAX_CREATE_ATTEMPTS = 10;
 
 function randomIndex(max: number): number {
   // Rejection sampling avoids modulo bias.
@@ -94,6 +96,11 @@ export class RoomObject extends DurableObject<Env> {
     });
   }
 
+  /** RPC: claims this room code. Returns false if already taken. */
+  create(): Promise<boolean> {
+    return this.room.create();
+  }
+
   override async fetch(request: Request): Promise<Response> {
     if (request.headers.get("Upgrade") !== "websocket") {
       return new Response("Expected WebSocket", { status: 426 });
@@ -127,7 +134,11 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/rooms" && request.method === "POST") {
-      return Response.json({ code: newRoomCode() });
+      for (let attempt = 0; attempt < MAX_CREATE_ATTEMPTS; attempt++) {
+        const code = newRoomCode();
+        if (await env.ROOMS.getByName(code).create()) return Response.json({ code });
+      }
+      return new Response("Could not allocate a room code", { status: 503 });
     }
 
     const match = url.pathname.match(/^\/api\/rooms\/([^/]+)\/ws$/);

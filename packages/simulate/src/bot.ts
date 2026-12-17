@@ -70,6 +70,7 @@ export class Bot {
         return false;
       case "error":
       case "sessionNotFound":
+      case "roomNotFound":
       case "left":
         throw new Error(`${this.name} received ${JSON.stringify(message)}`);
       case "state":

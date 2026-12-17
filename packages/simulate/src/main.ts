@@ -18,7 +18,7 @@ if (values.url) {
   console.log(`Room ${network.code} on ${values.url}`);
   connect = network.connect;
 } else {
-  connect = inProcess();
+  connect = await inProcess();
 }
 
 const timeout = setTimeout(() => {

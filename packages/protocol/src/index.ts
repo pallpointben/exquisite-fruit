@@ -17,6 +17,8 @@ export type ServerMessage =
   | { type: "left" }
   /** The client's stored token is unknown; it should discard it and join again. */
   | { type: "sessionNotFound" }
+  /** No room exists with this code. */
+  | { type: "roomNotFound" }
   | { type: "error"; message: string };
 
 export const MAX_MESSAGE_LENGTH = 10_000;

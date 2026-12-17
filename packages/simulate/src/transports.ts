@@ -4,7 +4,7 @@ import { MemoryStore, Room, type Connections } from "@exquisite-fruit/room";
 import type { BotSocket } from "./bot.ts";
 
 /** Runs a Room in this process, delivering messages asynchronously like a network would. */
-export function inProcess(): () => Promise<BotSocket> {
+export async function inProcess(): Promise<() => Promise<BotSocket>> {
   const handlers = new Map<string, (message: ServerMessage) => void>();
   const players = new Map<string, string | null>();
 
@@ -29,6 +29,8 @@ export function inProcess(): () => Promise<BotSocket> {
       shuffle: (items) => [...items].sort(() => Math.random() - 0.5),
     },
   });
+
+  await room.create();
 
   return async () => {
     const id = randomUUID();
