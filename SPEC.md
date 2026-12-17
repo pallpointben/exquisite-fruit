@@ -23,8 +23,10 @@ answer row at the bottom. One word per cell (14 question words total).
 
 - A host creates a room and shares its code. Players join by entering the code
   on the home page, then a display name; no accounts.
-- URLs never contain a room code; the site is always at `/`. Rooms cannot be
-  created or joined via the URL bar.
+- A link of the form `/?room=CODE` opens the name form for that room if it
+  exists; the code is ignored otherwise. Visiting the link does not join the
+  room — the player still enters a name and clicks Join. The code is removed
+  from the address bar once read. Paths like `/CODE` are not routes.
 - The host can start once **at least 9 players** have joined. (Each sheet has 1
   answer writer + 7 question writers, and the guesser must be someone who never
   saw the sheet.)
