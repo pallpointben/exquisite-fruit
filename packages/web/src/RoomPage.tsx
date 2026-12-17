@@ -1,35 +1,34 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { MIN_PLAYERS, WRITERS, type View } from "@exquisite-fruit/core";
 import type { ClientMessage } from "@exquisite-fruit/protocol";
-import { navigate } from "./navigation.ts";
 import { AnswerForm, RevealedSheetTable, WritingForm } from "./Sheet.tsx";
 import { useRoom } from "./useRoom.ts";
 
 type Send = (message: ClientMessage) => void;
 
-export function RoomPage({ code }: { code: string }) {
+export function RoomPage({ code, onExit }: { code: string; onExit: () => void }) {
   const room = useRoom(code);
 
   useEffect(() => {
-    if (room.left) navigate("/");
-  }, [room.left]);
+    if (room.left) onExit();
+  }, [room.left, onExit]);
 
   if (room.roomNotFound) {
     return (
       <main>
         <p>Room {code} not found.</p>
-        <p><a href="/">Home</a></p>
+        <button onClick={onExit}>Home</button>
       </main>
     );
   }
 
   return (
     <main>
-      <p>Room {code}. Share this link: {location.href}</p>
+      <p>Room code: {code}</p>
       {!room.connected && <p>{room.view ? "Reconnecting…" : "Connecting…"}</p>}
       {room.error && <p role="alert">{room.error}</p>}
       {room.needsName ? (
-        <JoinForm send={room.send} />
+        <JoinForm send={room.send} onCancel={onExit} />
       ) : (
         room.view && <Game view={room.view} online={room.online} send={room.send} />
       )}
@@ -37,7 +36,7 @@ export function RoomPage({ code }: { code: string }) {
   );
 }
 
-function JoinForm({ send }: { send: Send }) {
+function JoinForm({ send, onCancel }: { send: Send; onCancel: () => void }) {
   const [name, setName] = useState("");
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -49,6 +48,7 @@ function JoinForm({ send }: { send: Send }) {
         Your name <input value={name} onChange={(e) => setName(e.target.value)} />
       </label>
       <button type="submit">Join</button>
+      <button type="button" onClick={onCancel}>Cancel</button>
     </form>
   );
 }

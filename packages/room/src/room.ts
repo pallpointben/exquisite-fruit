@@ -60,6 +60,13 @@ export class Room {
     }).then(() => created);
   }
 
+  exists(): Promise<boolean> {
+    let found = false;
+    return this.serialize(async () => {
+      found = (await this.deps.store.load()) !== null;
+    }).then(() => found);
+  }
+
   handleMessage(connectionId: string, raw: string): Promise<void> {
     return this.serialize(() => this.process(connectionId, raw));
   }

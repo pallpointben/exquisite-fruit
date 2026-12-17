@@ -21,8 +21,10 @@ answer row at the bottom. One word per cell (14 question words total).
 
 ## Room
 
-- A host creates a room and shares a code/link. Players join with a display
-  name; no accounts.
+- A host creates a room and shares its code. Players join by entering the code
+  on the home page, then a display name; no accounts.
+- URLs never contain a room code; the site is always at `/`. Rooms cannot be
+  created or joined via the URL bar.
 - The host can start once **at least 9 players** have joined. (Each sheet has 1
   answer writer + 7 question writers, and the guesser must be someone who never
   saw the sheet.)
@@ -63,8 +65,9 @@ Each player is the last writer on exactly one sheet.
 
 ## Disconnects
 
-- Each player gets a session token stored in the browser. Refreshing or
-  reopening the link restores their seat and current view.
+- Each player gets a session token stored in the browser, along with their
+  current room code. Refreshing or reopening the site restores their seat and
+  current view. Leaving the room clears both.
 - Disconnected players are shown as offline to everyone. The game waits for
   them where their input is needed (a writing pass, or their reading turn).
 - If the host disconnects, the game waits for the host to return.

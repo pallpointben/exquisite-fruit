@@ -43,7 +43,13 @@ async function joinAll(t: Awaited<ReturnType<typeof setup>>, n: number): Promise
 describe("Room", () => {
   it("can only be created once", async () => {
     const t = await setup();
+    expect(await t.room.exists()).toBe(true);
     expect(await t.room.create()).toBe(false);
+  });
+
+  it("does not exist until created", async () => {
+    const room = new Room({ store: new MemoryStore(), connections: new MemoryConnections(), random: { id: () => "x", shuffle: (a) => [...a] } });
+    expect(await room.exists()).toBe(false);
   });
 
   it("rejects joining or resuming a room that was never created", async () => {

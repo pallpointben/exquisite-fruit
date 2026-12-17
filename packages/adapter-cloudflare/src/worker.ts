@@ -101,6 +101,11 @@ export class RoomObject extends DurableObject<Env> {
     return this.room.create();
   }
 
+  /** RPC */
+  exists(): Promise<boolean> {
+    return this.room.exists();
+  }
+
   override async fetch(request: Request): Promise<Response> {
     if (request.headers.get("Upgrade") !== "websocket") {
       return new Response("Expected WebSocket", { status: 426 });
@@ -141,11 +146,14 @@ export default {
       return new Response("Could not allocate a room code", { status: 503 });
     }
 
-    const match = url.pathname.match(/^\/api\/rooms\/([^/]+)\/ws$/);
+    const match = url.pathname.match(/^\/api\/rooms\/([^/]+)(\/ws)?$/);
     if (match) {
       const code = match[1]!.toUpperCase();
-      if (!CODE_PATTERN.test(code)) return new Response("Invalid room code", { status: 400 });
-      return env.ROOMS.getByName(code).fetch(request);
+      if (!CODE_PATTERN.test(code)) return new Response("Room not found", { status: 404 });
+      const room = env.ROOMS.getByName(code);
+      if (match[2]) return room.fetch(request);
+      if (request.method !== "GET") return new Response("Method not allowed", { status: 405 });
+      return (await room.exists()) ? Response.json({ code }) : new Response("Room not found", { status: 404 });
     }
 
     return new Response("Not found", { status: 404 });
