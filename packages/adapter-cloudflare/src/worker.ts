@@ -2,8 +2,8 @@ import { DurableObject } from "cloudflare:workers";
 import { Room, type Connections, type Random, type StoredRoom } from "@exquisite-fruit/room";
 import type { ServerMessage } from "@exquisite-fruit/protocol";
 
-// Excludes 0/O, 1/I/L to avoid misreading codes.
-const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+// Excludes 0/O and 1/I to avoid misreading codes.
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const CODE_LENGTH = 5;
 const CODE_PATTERN = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`);
 const STORAGE_KEY = "room";

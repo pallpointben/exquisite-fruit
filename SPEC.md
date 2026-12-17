@@ -71,8 +71,13 @@ Each player is the last writer on exactly one sheet.
 
 ## Technical design
 
-**Stack:** TypeScript throughout. React + Vite frontend on Cloudflare Pages. Cloudflare Workers + Durable Objects backend (one Durable Object per
-room), on the free plan.
+**Stack:** TypeScript throughout. React + Vite frontend. Cloudflare Workers +
+Durable Objects backend (one Durable Object per room), on the free plan. The
+same Worker serves the built frontend as static assets.
+
+**Room codes:** 5 characters from A–Z and 2–9, excluding I and O. A code is
+claimed when the room is created (retrying on collision); connecting to an
+unclaimed code is rejected.
 
 **Portability:** game logic and room handling must not depend on Cloudflare, so
 the backend can move to another platform (e.g. Node + MongoDB) by writing a
@@ -85,6 +90,7 @@ new adapter only.
 | `room` | Handles a client message: authenticate session token, load state, apply action, save, send views. Talks to the platform only through two interfaces: `RoomStore` (load/save room state) and `Connections` (send to a player, list connected players). | No |
 | `adapter-cloudflare` | Worker entry point and Durable Object implementing `RoomStore` (Durable Object storage) and `Connections` (hibernatable WebSockets). | Yes |
 | `web` | React client. Renders server-sent views; holds no game authority. | No |
+| `simulate` | Bot players for testing, in-process or against a running server. | No |
 
 **Rules for the server:**
 - The server is authoritative. Clients only ever receive their own view (e.g.

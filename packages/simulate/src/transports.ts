@@ -47,11 +47,18 @@ export async function inProcess(): Promise<() => Promise<BotSocket>> {
   };
 }
 
-/** Connects to a running server: creates a room, then opens one WebSocket per bot. */
-export async function overNetwork(baseUrl: string): Promise<{ code: string; connect: () => Promise<BotSocket> }> {
+async function createRoom(baseUrl: string): Promise<string> {
   const response = await fetch(new URL("/api/rooms", baseUrl), { method: "POST" });
   if (!response.ok) throw new Error(`Creating room failed: ${response.status}`);
-  const { code } = (await response.json()) as { code: string };
+  return ((await response.json()) as { code: string }).code;
+}
+
+/** Connects to a running server: creates a room unless given one, then opens one WebSocket per bot. */
+export async function overNetwork(
+  baseUrl: string,
+  existingCode?: string,
+): Promise<{ code: string; connect: () => Promise<BotSocket> }> {
+  const code = existingCode ?? (await createRoom(baseUrl));
   const wsUrl = new URL(`/api/rooms/${code}/ws`, baseUrl);
   wsUrl.protocol = wsUrl.protocol === "https:" ? "wss:" : "ws:";
 
