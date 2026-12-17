@@ -8,6 +8,13 @@ export interface StoredRoom {
   sessions: Record<string, string>;
 }
 
+/** Full room state for debugging. Session tokens are omitted. */
+export interface RoomSnapshot {
+  state: RoomState | null;
+  sessionsPerPlayer: Record<string, number>;
+  online: string[];
+}
+
 export interface RoomStore {
   load(): Promise<StoredRoom | null>;
   save(room: StoredRoom): Promise<void>;
@@ -65,6 +72,20 @@ export class Room {
     return this.serialize(async () => {
       found = (await this.deps.store.load()) !== null;
     }).then(() => found);
+  }
+
+  snapshot(): Promise<RoomSnapshot | null> {
+    let snapshot: RoomSnapshot | null = null;
+    return this.serialize(async () => {
+      const room = await this.deps.store.load();
+      if (!room) return;
+      const sessionsPerPlayer: Record<string, number> = {};
+      for (const playerId of Object.values(room.sessions)) {
+        sessionsPerPlayer[playerId] = (sessionsPerPlayer[playerId] ?? 0) + 1;
+      }
+      const online = [...new Set(this.deps.connections.attached().map((c) => c.playerId))];
+      snapshot = { state: room.state, sessionsPerPlayer, online };
+    }).then(() => snapshot);
   }
 
   handleMessage(connectionId: string, raw: string): Promise<void> {

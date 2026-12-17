@@ -47,6 +47,21 @@ describe("Room", () => {
     expect(await t.room.create()).toBe(false);
   });
 
+  it("snapshots state without exposing session tokens", async () => {
+    const t = await setup();
+    await joinAll(t, 2);
+    const { token, playerId } = t.welcome("c1");
+    t.connections.connect("c1b");
+    await t.send("c1b", { type: "resume", token });
+    t.connections.disconnect("c0");
+
+    const snapshot = await t.room.snapshot();
+    expect(snapshot?.state?.players).toHaveLength(2);
+    expect(snapshot?.sessionsPerPlayer).toEqual({ [t.welcome("c0").playerId]: 1, [playerId]: 1 });
+    expect(snapshot?.online).toEqual([playerId]);
+    expect(JSON.stringify(snapshot)).not.toContain(token);
+  });
+
   it("does not exist until created", async () => {
     const room = new Room({ store: new MemoryStore(), connections: new MemoryConnections(), random: { id: () => "x", shuffle: (a) => [...a] } });
     expect(await room.exists()).toBe(false);

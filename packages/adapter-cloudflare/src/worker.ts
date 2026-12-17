@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { Room, type Connections, type Random, type StoredRoom } from "@exquisite-fruit/room";
+import { Room, type Connections, type Random, type RoomSnapshot, type StoredRoom } from "@exquisite-fruit/room";
 import type { ServerMessage } from "@exquisite-fruit/protocol";
 
 // Excludes 0/O and 1/I to avoid misreading codes.
@@ -106,6 +106,11 @@ export class RoomObject extends DurableObject<Env> {
     return this.room.exists();
   }
 
+  /** RPC: admin view only. */
+  snapshot(): Promise<RoomSnapshot | null> {
+    return this.room.snapshot();
+  }
+
   override async fetch(request: Request): Promise<Response> {
     if (request.headers.get("Upgrade") !== "websocket") {
       return new Response("Expected WebSocket", { status: 426 });
@@ -134,6 +139,31 @@ export class RoomObject extends DurableObject<Env> {
   }
 }
 
+/** Records every created room code, since Durable Objects cannot be listed. */
+export class RegistryObject extends DurableObject<Env> {
+  async add(code: string): Promise<void> {
+    await this.ctx.storage.put(`room:${code}`, Date.now());
+  }
+
+  async list(): Promise<{ code: string; createdAt: number }[]> {
+    const entries = await this.ctx.storage.list<number>({ prefix: "room:" });
+    return [...entries].map(([key, createdAt]) => ({ code: key.slice("room:".length), createdAt }));
+  }
+}
+
+function registry(env: Env) {
+  return env.REGISTRY.getByName("registry");
+}
+
+async function adminRooms(env: Env): Promise<Response> {
+  const rooms = await registry(env).list();
+  rooms.sort((a, b) => b.createdAt - a.createdAt);
+  const snapshots = await Promise.all(
+    rooms.map(async (r) => ({ ...r, snapshot: await env.ROOMS.getByName(r.code).snapshot() })),
+  );
+  return Response.json(snapshots);
+}
+
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
@@ -141,9 +171,18 @@ export default {
     if (url.pathname === "/api/rooms" && request.method === "POST") {
       for (let attempt = 0; attempt < MAX_CREATE_ATTEMPTS; attempt++) {
         const code = newRoomCode();
-        if (await env.ROOMS.getByName(code).create()) return Response.json({ code });
+        if (await env.ROOMS.getByName(code).create()) {
+          await registry(env).add(code);
+          return Response.json({ code });
+        }
       }
       return new Response("Could not allocate a room code", { status: 503 });
+    }
+
+    if (url.pathname === "/api/admin/rooms") {
+      // Exposes every hidden answer; only enabled for local development.
+      if (env.ADMIN_ENABLED !== "true") return new Response("Not found", { status: 404 });
+      return adminRooms(env);
     }
 
     const match = url.pathname.match(/^\/api\/rooms\/([^/]+)(\/ws)?$/);

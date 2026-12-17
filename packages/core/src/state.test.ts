@@ -4,6 +4,7 @@ import {
   createRoom,
   passSlots,
   QUESTION_WORDS,
+  writerSeat,
   WRITERS,
   type Action,
   type RoomState,
@@ -148,6 +149,11 @@ describe("writing", () => {
     const sheet = s.game!.sheets[0]!;
     const expected = Array.from({ length: WRITERS }, (_, i) => wordsFor(ids[i + 1]!, i + 1)).flat();
     expect(sheet.words).toEqual(expected);
+
+    for (let cell = 0; cell < QUESTION_WORDS; cell++) {
+      const writer = ids[writerSeat(s.game!, 0, cell)]!;
+      expect(sheet.words[cell]!.startsWith(`${writer}.`)).toBe(true);
+    }
   });
 });
 

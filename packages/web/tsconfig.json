@@ -8,5 +8,5 @@
     "types": []
   },
   "include": ["src"],
-  "references": [{ "path": "../core" }, { "path": "../protocol" }]
+  "references": [{ "path": "../core" }, { "path": "../protocol" }, { "path": "../room" }]
 }

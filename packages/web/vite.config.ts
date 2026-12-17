@@ -3,6 +3,11 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   plugins: [react()],
+  build: {
+    rollupOptions: {
+      input: { main: "index.html", admin: "admin.html" },
+    },
+  },
   server: {
     proxy: {
       "/api": { target: "http://localhost:8787", ws: true },

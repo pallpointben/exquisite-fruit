@@ -56,6 +56,12 @@ export function passSlots(pass: number): { start: number; count: number } {
   return { start: 2 * pass - 1, count: 2 };
 }
 
+/** Seat that wrote a given word cell of a sheet. */
+export function writerSeat(game: Game, sheetIndex: number, cell: number): number {
+  const pass = cell < 3 ? 1 : Math.floor((cell + 1) / 2);
+  return mod(sheetIndex + pass, game.seating.length);
+}
+
 function mod(a: number, n: number): number {
   return ((a % n) + n) % n;
 }
