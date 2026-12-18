@@ -5,3 +5,4 @@ dist-types/
 .wrangler/
 CLAUDE.local.md
 .env
+.env.production

@@ -1,4 +1,5 @@
 # Deploy with `fly deploy --ha=false`: the server must run as exactly one Machine.
+# Set the database secret once with `fly secrets import < .env.production`.
 app = "exquisite-fruit"
 # Same area as the Atlas cluster (AWS us-east-1).
 primary_region = "iad"
