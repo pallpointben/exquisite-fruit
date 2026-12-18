@@ -5,7 +5,8 @@
     { "path": "packages/protocol" },
     { "path": "packages/room" },
     { "path": "packages/simulate" },
-    { "path": "packages/adapter-cloudflare" },
+    { "path": "packages/store-mongo" },
+    { "path": "packages/adapter-node" },
     { "path": "packages/web" }
   ]
 }

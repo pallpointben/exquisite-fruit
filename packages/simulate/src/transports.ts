@@ -47,8 +47,13 @@ export async function inProcess(): Promise<() => Promise<BotSocket>> {
   };
 }
 
+/** Resolves an API path against a server URL, which may include a base path. */
+function apiUrl(baseUrl: string, path: string): URL {
+  return new URL(`api${path}`, baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`);
+}
+
 async function createRoom(baseUrl: string): Promise<string> {
-  const response = await fetch(new URL("/api/rooms", baseUrl), { method: "POST" });
+  const response = await fetch(apiUrl(baseUrl, "/rooms"), { method: "POST" });
   if (!response.ok) throw new Error(`Creating room failed: ${response.status}`);
   return ((await response.json()) as { code: string }).code;
 }
@@ -59,7 +64,7 @@ export async function overNetwork(
   existingCode?: string,
 ): Promise<{ code: string; connect: () => Promise<BotSocket> }> {
   const code = existingCode ?? (await createRoom(baseUrl));
-  const wsUrl = new URL(`/api/rooms/${code}/ws`, baseUrl);
+  const wsUrl = apiUrl(baseUrl, `/rooms/${code}/ws`);
   wsUrl.protocol = wsUrl.protocol === "https:" ? "wss:" : "ws:";
 
   const connect = () =>

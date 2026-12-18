@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { phaseSummary, timeAgo, type AdminRoom } from "./model.ts";
 import { RoomView } from "./RoomView.tsx";
+import { apiUrl } from "../api.ts";
 
 const POLL_MS = 1000;
 const SELECTED_KEY = "exquisite-fruit:admin:selected";
@@ -19,7 +20,7 @@ export function Admin() {
     let cancelled = false;
     async function poll() {
       try {
-        const response = await fetch("/api/admin/rooms");
+        const response = await fetch(apiUrl("/admin/rooms"));
         if (response.status === 404) throw new Error("disabled");
         if (!response.ok) throw new Error(`${response.status} ${await response.text()}`);
         const data = (await response.json()) as AdminRoom[];

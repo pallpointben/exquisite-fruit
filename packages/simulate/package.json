@@ -12,5 +12,9 @@
   },
   "devDependencies": {
     "@types/node": "^22"
+  },
+  "exports": {
+    "./bot": "./src/bot.ts",
+    "./transports": "./src/transports.ts"
   }
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Home } from "./Home.tsx";
 import { RoomPage } from "./RoomPage.tsx";
+import { apiUrl } from "./api.ts";
 
 const CURRENT_ROOM_KEY = "exquisite-fruit:room";
 const ROOM_PARAM = "room";
@@ -34,7 +35,7 @@ export function App() {
   useEffect(() => {
     if (!linkCode) return;
     let cancelled = false;
-    fetch(`/api/rooms/${encodeURIComponent(linkCode)}`)
+    fetch(apiUrl(`/rooms/${encodeURIComponent(linkCode)}`))
       .then(async (response) => {
         if (!response.ok || cancelled) return;
         const { code } = (await response.json()) as { code: string };

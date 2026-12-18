@@ -76,36 +76,52 @@ Each player is the last writer on exactly one sheet.
 
 ## Technical design
 
-**Stack:** TypeScript throughout. React + Vite frontend. Cloudflare Workers +
-Durable Objects backend (one Durable Object per room), on the free plan. The
-same Worker serves the built frontend as static assets.
+**Stack:** TypeScript throughout. React + Vite frontend. A single Node server
+(HTTP + WebSockets) that also serves the built frontend, hosted on Fly.io's
+Free plan as one always-on Machine (the smallest size fits in the monthly
+allowance). MongoDB Atlas (free M0 cluster) is the only data store.
+
+**Persistence:** every room change is saved to Atlas before it is sent to
+players, so a server restart loses nothing; players reconnect and resume with
+their session tokens. Rooms are kept indefinitely (`rooms` collection, keyed by
+room code). Each finished game is also recorded in a `games` collection with
+seating, player names, every answer, and who wrote each word, for future
+history or stats features. There is no history UI in v1.
+
+**Single instance:** a room's open connections live in one server process, so
+the server must run as exactly one instance (`fly deploy --ha=false`).
+
+**Address:** the app is served at `stuff.pallpointben.com/exquisite-fruit/`
+(`BASE_PATH`); paths in this spec are relative to that. The domain's root shows
+a public-domain photo of apricots. Local development serves the app at `/`.
 
 **Room codes:** 5 characters from A–Z and 2–9, excluding I and O. A code is
 claimed when the room is created (retrying on collision); connecting to an
 unclaimed code is rejected.
 
-**Portability:** game logic and room handling must not depend on Cloudflare, so
-the backend can move to another platform (e.g. Node + MongoDB) by writing a
-new adapter only.
+**Portability:** game logic and room handling must not depend on a hosting
+platform or database, so either can change by writing a new adapter or store.
 
 | Layer | Responsibility | Platform-specific? |
 |---|---|---|
 | `core` | Pure game state machine: `(state, action) → state`, plus per-player views that only expose what that player may see. | No |
 | `protocol` | Client ↔ server message types, shared with the frontend. | No |
-| `room` | Handles a client message: authenticate session token, load state, apply action, save, send views. Talks to the platform only through two interfaces: `RoomStore` (load/save room state) and `Connections` (send to a player, list connected players). | No |
-| `adapter-cloudflare` | Worker entry point and Durable Object implementing `RoomStore` (Durable Object storage) and `Connections` (hibernatable WebSockets). | Yes |
+| `room` | Handles a client message: authenticate session token, load state, apply action, save, send views. Talks to the platform only through interfaces: `RoomStore` (load/save room state), `Connections` (send to a player, list connected players), and optionally `Archive` (record finished games). | No |
+| `store-mongo` | `RoomStore` and `Archive` (finished games) backed by MongoDB. | Yes |
+| `adapter-node` | Node HTTP + WebSocket server implementing `Connections`, serving the API and the built frontend. | Yes |
 | `web` | React client. Renders server-sent views; holds no game authority. | No |
 | `simulate` | Bot players for testing, in-process or against a running server. | No |
 
 **Rules for the server:**
 - The server is authoritative. Clients only ever receive their own view (e.g.
   the answer and one visible word), never the full game state.
-- Room handling is stateless between messages: load → apply → save → send. A
-  room may be evicted from memory at any time (Durable Object hibernation).
+- Room handling is stateless between messages: load → apply → save → send. The
+  server process may restart at any time (deploys, host maintenance).
 
 **Testing:** unit tests for `core` and `room` (with in-memory `RoomStore` and
-`Connections`), plus a script that drives 9+ simulated players through a full
-game.
+`Connections`), `store-mongo` against an in-memory MongoDB, and `adapter-node`
+over real HTTP and WebSockets, plus a script that drives 9+ simulated players
+through a full game.
 
 ## Visual design
 

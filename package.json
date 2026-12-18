@@ -6,13 +6,17 @@
     "test": "vitest run",
     "typecheck": "tsc -b",
     "simulate": "pnpm --filter @exquisite-fruit/simulate start",
-    "dev:server": "pnpm --filter @exquisite-fruit/adapter-cloudflare dev",
+    "dev:server": "pnpm --filter @exquisite-fruit/adapter-node dev",
     "dev:web": "pnpm --filter @exquisite-fruit/web dev",
     "build": "pnpm --filter @exquisite-fruit/web build",
-    "deploy": "pnpm build && pnpm --filter @exquisite-fruit/adapter-cloudflare deploy"
+    "start": "node packages/adapter-node/src/main.ts"
   },
   "devDependencies": {
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
-  }
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "packageManager": "pnpm@10.18.1"
 }

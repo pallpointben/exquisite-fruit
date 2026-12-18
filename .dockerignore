@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+**/dist-types
+**/*.tsbuildinfo
+**/.wrangler
+.env
+.git
+.claude
+.playwright-mcp
+CLAUDE.local.md

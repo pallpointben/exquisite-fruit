@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { View } from "@exquisite-fruit/core";
 import type { ClientMessage, ServerMessage } from "@exquisite-fruit/protocol";
+import { apiUrl } from "./api.ts";
 
 export interface RoomConnection {
   connected: boolean;
@@ -37,7 +38,7 @@ export function useRoom(code: string): RoomConnection {
 
     function connect() {
       const protocol = location.protocol === "https:" ? "wss:" : "ws:";
-      const ws = new WebSocket(`${protocol}//${location.host}/api/rooms/${encodeURIComponent(code)}/ws`);
+      const ws = new WebSocket(`${protocol}//${location.host}${apiUrl(`/rooms/${encodeURIComponent(code)}/ws`)}`);
       socket.current = ws;
 
       ws.onopen = () => {

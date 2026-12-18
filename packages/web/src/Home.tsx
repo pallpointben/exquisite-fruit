@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { apiUrl } from "./api.ts";
 export function Home({ onEnter }: { onEnter: (code: string) => void }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -21,13 +22,13 @@ export function Home({ onEnter }: { onEnter: (code: string) => void }) {
   function join(event: FormEvent) {
     event.preventDefault();
     const trimmed = code.trim();
-    if (trimmed) void enterFrom(fetch(`/api/rooms/${encodeURIComponent(trimmed)}`));
+    if (trimmed) void enterFrom(fetch(apiUrl(`/rooms/${encodeURIComponent(trimmed)}`)));
   }
 
   return (
     <main>
       <h1>Exquisite Fruit</h1>
-      <button onClick={() => enterFrom(fetch("/api/rooms", { method: "POST" }))} disabled={busy}>
+      <button onClick={() => enterFrom(fetch(apiUrl("/rooms"), { method: "POST" }))} disabled={busy}>
         Create room
       </button>
       <form onSubmit={join}>

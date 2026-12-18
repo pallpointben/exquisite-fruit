@@ -1,0 +1,21 @@
+{
+  "name": "@exquisite-fruit/adapter-node",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/main.ts",
+    "dev": "ADMIN_ENABLED=true node --watch --env-file-if-exists=../../.env src/main.ts"
+  },
+  "dependencies": {
+    "@exquisite-fruit/protocol": "workspace:*",
+    "@exquisite-fruit/room": "workspace:*",
+    "@exquisite-fruit/store-mongo": "workspace:*",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@exquisite-fruit/core": "workspace:*",
+    "@exquisite-fruit/simulate": "workspace:*",
+    "@types/node": "^22.20.8",
+    "@types/ws": "^8.18.2"
+  }
+}

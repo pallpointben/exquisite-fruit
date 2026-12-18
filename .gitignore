@@ -1,6 +1,7 @@
 node_modules/
 dist/
 *.tsbuildinfo
-.wrangler/
 dist-types/
+.wrangler/
 CLAUDE.local.md
+.env

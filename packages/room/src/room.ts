@@ -39,10 +39,16 @@ export interface Random {
   shuffle<T>(items: readonly T[]): T[];
 }
 
+/** Long-term record of finished games. */
+export interface Archive {
+  gameFinished(state: RoomState): Promise<void>;
+}
+
 export interface RoomDeps {
   store: RoomStore;
   connections: Connections;
   random: Random;
+  archive?: Archive;
 }
 
 /**
@@ -129,6 +135,7 @@ export class Room {
       connections.send(connectionId, { type: "error", message: result.error });
       return;
     }
+    const finished = room.state.game?.phase !== "finished" && result.state.game?.phase === "finished";
     room.state = result.state;
 
     if (message.type === "leave") {
@@ -145,6 +152,10 @@ export class Room {
       await this.deps.store.save(room);
     }
     this.broadcast(result.state);
+    if (finished) {
+      // Archiving is best effort; a failure must not affect the game.
+      await this.deps.archive?.gameFinished(result.state).catch((error) => console.error("Archive failed", error));
+    }
   }
 
   private toAction(
