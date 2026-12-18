@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Exquisite Fruit · visual design mockup</title>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=Courier+Prime&family=Caveat:wght@500&family=Reenie+Beanie&family=Nanum+Pen+Script&family=Shadows+Into+Light&family=Gochi+Hand&family=Covered+By+Your+Grace&family=Kalam:wght@300&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --paper: #f6f3eb;
+    --print: #1e1d1b;
+    --print-soft: #6d6a63;
+    --rule: #1e1d1b38;
+    --blue: #22398a;
+    --black: #1b1b1d;
+    --graphite: #55565a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #bdb9b1; font-family: "Source Serif 4", Georgia, serif; color: var(--print); }
+  .board { padding: 40px 32px 80px; }
+  .board > p { max-width: 760px; margin: 0 0 32px; line-height: 1.5; }
+  .screens { display: flex; flex-wrap: wrap; gap: 40px; align-items: flex-start; }
+  figure { margin: 0; }
+  figcaption { font: 13px/1.4 system-ui, sans-serif; color: #3d3b37; margin-bottom: 8px; }
+
+  .sheet {
+    --row: 62px; --ppad: 12px;
+    width: 390px; height: 844px; position: relative; overflow: hidden;
+    background-color: #4a3f37; isolation: isolate;
+
+    padding: 22px 16px 22px;
+    display: flex; flex-direction: column;
+  }
+  .sheet { --tr: 480px; --tb: 0px; }
+  .sheet::before { content: ""; position: absolute; left: 50%; bottom: var(--tb); width: calc(2 * var(--tr)); height: calc(2 * var(--tr)); transform: translateX(-50%); z-index: -1; background-color: #dcc8a8;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='3200' height='500'%3E%3Cfilter id='w'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.0025 .16' numOctaves='5' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .52 0 0 0 0 .36 0 0 0 0 .2 .9 0 0 0 -.32'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23w)'/%3E%3C/svg%3E"), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .4 0 0 0 0 .28 0 0 0 0 .15 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    border-radius: 50%; box-shadow: inset 0 -5px 0 #b3936a, inset 0 -7px 4px #7a5a3230, 0 10px 24px #00000070; }
+  .sheet.wide { --tr: 1500px; --tb: 0px; }
+  .paper {
+    position: relative;
+    background-color: #f8f5ee;
+    background-image:
+      radial-gradient(ellipse at 30% 20%, #ffffff80, #fff0 60%),
+      radial-gradient(ellipse at 85% 95%, #e9e2d2a0, #e9e2d200 55%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .32 0 0 0 0 .28 0 0 0 .10 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    box-shadow: 0 0 0 .5px #00000014, 0 1px 1px #0000001f, 0 3px 6px #0000001a, 0 12px 24px -8px #00000030;
+    padding: var(--ppad);
+  }
+  .paper::before { /* paper tooth: noise lit from top-left */
+    content: ""; position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply; opacity: .32;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='t'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.11' numOctaves='4' seed='2' stitchTiles='stitch'/%3E%3CfeDiffuseLighting lighting-color='%23fffaf0' surfaceScale='1.1'%3E%3CfeDistantLight azimuth='225' elevation='62'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23t)'/%3E%3C/svg%3E");
+  }
+  .paper > * { position: relative; z-index: 1; }
+
+  .print { font-size: 15px; line-height: 1.45; margin: 0; }
+  .small { font-size: 13px; color: var(--print-soft); }
+  .sheet > .small, .below .small { color: #3f3c37; }
+  .note { font-size: 15px; line-height: 1.45; margin: 0 4px 16px; }
+  .meta { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: #3f3c37; height: 34px; padding: 0 4px; }
+  .meta b { font-weight: 600; color: var(--print); font-size: 17px; }
+  .spacer { flex: 1; }
+  .below { display: flex; flex-direction: column; gap: 10px; padding-top: 16px; }
+
+  /* the grid: 7 rows x 2 cells + full-width answer row, printed */
+  .grid { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--rule); }
+  ol.signup { list-style: none; margin: 0; padding: 0 4px; counter-reset: n; }
+  ol.signup li { counter-increment: n; display: flex; align-items: flex-end; gap: 12px; border-bottom: 1px solid #1e1d1b30; height: 46px; padding-bottom: 4px; }
+  ol.signup li::before { content: counter(n) "."; font-size: 13px; color: #5a554c; width: 18px; padding-bottom: 6px; }
+  ol.signup .note2 { margin-left: auto; font-size: 13px; color: #5a554c; padding-bottom: 6px; }
+  .c { height: var(--row); border-bottom: 1px solid var(--rule); position: relative; display: flex; align-items: flex-end; padding: 0 10px 8px; }
+  .c:nth-child(odd) { border-right: 1px solid var(--rule); }
+  .c.ans { grid-column: span 2; border-right: 0; height: calc(var(--row) + 12px); border-bottom: 0; border-top: 1px solid var(--rule); }
+  .c.ans::before { content: "Answer"; position: absolute; left: 10px; top: 6px; font-size: 11px; color: var(--print-soft); }
+  .c .by { position: absolute; right: 8px; top: 5px; font-size: 10px; color: var(--print-soft); }
+  .c .tag { position: absolute; left: 10px; top: 6px; font-size: 10px; color: var(--print-soft); }
+  .c.you { background: #22398a0a; }
+  .c.input::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 7px; border-bottom: 1px solid #22398a55; }
+  /* creases on every row boundary when the sheet has been unfolded */
+  .creased { border-top-color: #0000; }
+  .creased .c { border-bottom-color: #1e1d1b2a; }
+  .creased .c::before { content: ""; position: absolute; inset: 0 0 -1px; pointer-events: none; z-index: -1; }
+  .creased .c:nth-child(4n+1)::before { left: calc(-1 * var(--ppad)); background: linear-gradient(#00000009, #0000 55%, #ffffff20); }
+  .creased .c:nth-child(4n+2)::before { right: calc(-1 * var(--ppad)); background: linear-gradient(#00000009, #0000 55%, #ffffff20); }
+  .creased .c:nth-child(4n+3)::before { left: calc(-1 * var(--ppad)); background: linear-gradient(#ffffff45, #fff0 55%, #00000007); }
+  .creased .c:nth-child(4n+4)::before { right: calc(-1 * var(--ppad)); background: linear-gradient(#ffffff45, #fff0 55%, #00000007); }
+  .creased .c.ans::before { left: calc(-1 * var(--ppad)); right: calc(-1 * var(--ppad)); bottom: calc(-1 * var(--ppad)); background: linear-gradient(#00000009, #0000 60%); }
+  .creased .c:not(.ans)::after { content: ""; position: absolute; bottom: -3px; height: 6px; pointer-events: none;
+    left: 0; right: 0;
+    background: linear-gradient(#0000, #00000010 35%, #00000030 50%, #ffffffe0 62%, #0000); }
+  .creased .c:nth-child(odd):not(.ans)::after { left: calc(-1 * var(--ppad)); }
+  .creased .c:nth-child(even)::after { right: calc(-1 * var(--ppad)); }
+
+  /* folded rows: flaps showing the back, ink faintly through */
+  .flap { grid-column: span 2; height: 18px; margin: 0 calc(-1 * var(--ppad)); position: relative; overflow: hidden;
+    background: linear-gradient(#dcd6c8, #f3efe6 30%, #ebe6db 70%, #d6cfbf); border-bottom: 1px solid #00000026; box-shadow: inset 0 1px 0 #ffffffa0; }
+  .flap.last { box-shadow: inset 0 1px 0 #ffffffa0, 0 4px 6px -2px #00000040; z-index: 2; }
+  .flap span { position: absolute; top: -2px; transform: scaleX(-1); opacity: .1; filter: blur(1.2px); font-size: 24px; white-space: nowrap; }
+
+  .caret { display: inline-block; width: 1.5px; height: 26px; background: var(--blue); margin-left: 1px; vertical-align: -5px; }
+
+  .act { font: 600 16px "Source Serif 4", serif; padding: 13px 16px; text-align: center; border: 1.5px solid var(--print); background: #ffffff1f; color: var(--print); width: 100%; }
+  .act.primary { background: var(--print); color: var(--paper); }
+  .act[disabled] { border-color: #1e1d1b40; color: #1e1d1b70; background: transparent; }
+  .c .act { padding: 9px 10px; font-size: 14px; }
+
+  .h { line-height: 1; white-space: nowrap; }
+  .maya  { font-family: "Reenie Beanie"; font-size: 32px; color: var(--black); }
+  .alex  { font-family: Caveat; font-size: 30px; color: var(--blue); }
+  .sam   { font-family: "Nanum Pen Script"; font-size: 32px; color: var(--graphite); }
+  .rui   { font-family: "Shadows Into Light"; font-size: 24px; color: #2b3f7a; }
+  .jo    { font-family: "Gochi Hand"; font-size: 24px; color: var(--black); }
+  .ben   { font-family: "Covered By Your Grace"; font-size: 28px; color: #1c2a55; }
+  .priya { font-family: Kalam; font-weight: 300; font-size: 23px; color: var(--graphite); }
+  .bot   { font-family: "Courier Prime"; font-size: 18px; color: #2a2a2a; letter-spacing: -.3px; }
+  .ans .h.ben { font-size: 38px; }
+  .away { opacity: .4; }
+  .status { position: absolute; right: 8px; bottom: 9px; font-size: 11px; color: var(--print-soft); }
+
+  .found { height: 430px; position: relative; margin: 4px -16px 0; }
+  .found .paper { position: absolute; left: 50%; top: 50%; width: 358px; transform: translate(-50%, -50%) rotate(-7deg) scale(.66);
+    box-shadow: 0 0 0 .5px #00000014, 0 1px 1px #0000001f, 0 6px 10px #0000001f, 0 22px 40px -10px #00000045; }
+  .intro { margin: 0 4px; font-size: 15px; line-height: 1.45; }
+  .mini { font: 600 13px "Source Serif 4", serif; padding: 5px 12px; border: 1.2px solid var(--print); background: #ffffff1f; color: var(--print); }
+  .meta { align-items: center; }
+  .seating { position: relative; height: 400px; margin: 8px -6px 0; }
+  .chair { position: absolute; width: 44px; height: 38px; transform: translate(-50%, -50%); border-radius: 9px 9px 12px 12px;
+    background: #6f5946; box-shadow: inset 0 7px 0 #5a4636, inset 0 0 0 1.5px #00000030, 0 3px 6px #00000060; }
+  .chair.you { background: #8a7056; }
+  .who2 { position: absolute; transform: translate(-50%, -50%); text-align: center; white-space: nowrap; color: #efe7da; font-size: 13px; line-height: 1.25; }
+  .who2 small { display: block; font-size: 11px; color: #cbbfae; }
+  .who2 small b { color: #fff; font-weight: 600; }
+  .waitmsg { font-size: 19px; line-height: 1.4; margin: 18px 4px 0; }
+  .deskrow { position: relative; margin: 0 44px; }
+  .deskrow > .paper { z-index: 1; }
+  .meta, .pilelabels { position: relative; z-index: 3; }
+  .below { position: relative; z-index: 2; }
+  .pile { position: absolute; top: 0; bottom: 0; width: 100%; }
+  .pile.in { left: calc(100% + 16px); }
+  .pile.out { right: calc(100% + 16px); }
+  .pile .ps { position: absolute; inset: 0; background-color: #f1eee5;
+    background-image: repeating-linear-gradient(#0000 0 calc(var(--row) - 1px), #1e1d1b0d calc(var(--row) - 1px) var(--row));
+    box-shadow: 0 0 0 .5px #00000018, 0 1px 2px #00000026, 0 3px 8px #00000020; }
+  .pilelabels { display: flex; justify-content: space-between; font-size: 12px; color: #3f3c37; margin: -6px 0 6px; padding: 0 4px; }
+  .seating .held { position: absolute; width: 22px; height: 30px; background: #f8f5ee; transform: translate(-50%, -50%);
+    box-shadow: 0 0 0 .5px #00000020, 0 1px 3px #00000035; background-image: repeating-linear-gradient(#0000 0 5px, #1e1d1b18 5px 6px); }
+  .seating .held.folded { height: 24px; background-image: repeating-linear-gradient(#0000 0 5px, #1e1d1b18 5px 6px), linear-gradient(#0000 calc(100% - 6px), #e2dccd calc(100% - 6px)); box-shadow: 0 0 0 .5px #00000020, 0 1px 3px #00000035, inset 0 -6px 0 #d8d1c0; }
+  .chair.on { background: #a3835f; box-shadow: inset 0 7px 0 #8a6c4c, inset 0 0 0 1.5px #00000030, 0 0 0 3px #efe7da70, 0 3px 6px #00000060; }
+  .sheet.overview::before { display: none; }
+  .sheet.overview { color: #efe7da; }
+  .overview .meta { color: #cbbfae; }
+  .overview .note { color: #ddd3c4; }
+  .overview .small, .overview .below .small { color: #cbbfae; }
+  .overview > .seating { height: 430px; margin: 6px -16px 0; }
+  .sheet.wide.overview > .seating { height: 470px; margin: 6px 0 0; }
+  .lead { font-size: 18px; line-height: 1.4; margin: 6px 4px 10px; }
+  .seating .heap { position: absolute; transform: translate(-50%, -50%); }
+  .seating .heap i { position: absolute; width: 18px; height: 24px; background: #f1eee5; box-shadow: 0 0 0 .5px #0000001f, 0 1px 2px #00000030; }
+  .seating .heap b { position: absolute; left: 24px; top: 2px; font: 600 12px "Source Serif 4", serif; color: var(--print); }
+  .tabletop { position: absolute; border-radius: 50%; background-color: #d9c3a0; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='3200' height='500'%3E%3Cfilter id='w'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.0025 .16' numOctaves='5' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .52 0 0 0 0 .36 0 0 0 0 .2 .9 0 0 0 -.32'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23w)'/%3E%3C/svg%3E"), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .4 0 0 0 0 .28 0 0 0 0 .15 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    box-shadow: inset 0 0 0 4px #b3936a, inset 0 0 22px #7a5a3240, 0 10px 24px #00000060; }
+  .slot { position: relative; height: calc(var(--ppad) * 2 + 8 * var(--row) + 13px); display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 20px; }
+  .backdrop { position: absolute; inset: 0; background: #1e1d1b70; z-index: 5; }
+  .modal { position: absolute; left: 10px; right: 10px; top: 70px; z-index: 6; padding: 14px 10px 10px;
+    background: #4a3f37; color: #efe7da; box-shadow: 0 10px 30px #00000055, 0 0 0 1px #00000020; }
+  .modal .meta { padding: 0 6px; color: #efe7da; }
+  .modal .mini { color: #efe7da; border-color: #efe7da99; background: transparent; }
+  .modal .seating { height: 380px; }
+  .sheet.wide .deskrow { margin: 0; }
+  .sheet.wide > .backdrop { width: auto; }
+  .sheet.wide > .modal { left: 50%; right: auto; width: 620px; top: 70px; transform: translateX(-50%); padding: 18px 20px 20px; }
+  .sheet.wide .modal .seating { height: 460px; }
+  .padwrap { position: relative; margin: 26px 18px 0; }
+  .notepad { position: relative; padding: 30px 16px 18px 52px; transform: rotate(-1.2deg);
+    background-color: #fbfaf6;
+    background-image:
+      linear-gradient(90deg, #0000 40px, #d9534f80 40px, #d9534f80 41.5px, #0000 41.5px),
+      repeating-linear-gradient(#0000 0 41px, #8fb3d966 41px 42px);
+    background-position: 0 0, 0 31px;
+    box-shadow: 0 0 0 .5px #00000018, 0 1px 1px #0000001f, 0 4px 8px #0000001f, 0 14px 26px -10px #00000040; }
+  .coils { position: absolute; left: 12px; right: 12px; top: -9px; height: 24px; display: flex; justify-content: space-between; padding: 0 0 0 0; }
+  .coils i { position: relative; width: 8px; height: 24px; border-radius: 4px; border: 2.4px solid #8d9096; border-bottom-color: #0000;
+    box-shadow: inset 1px 0 0 #ffffff80; }
+  .coils i::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 7px; height: 7px; border-radius: 50%; background: #6f604d; transform: translateX(-50%); }
+  .notepad .inv { font-size: 12px; color: #6d6a63; height: 42px; display: flex; align-items: center; gap: 8px; }
+  .notepad .inv span { flex: 1; overflow-wrap: anywhere; color: var(--print); line-height: 1.3; }
+  .notepad .mini { padding: 3px 9px; font-size: 12px; background: transparent; }
+  .notepad ol.signup { padding: 0; }
+  .notepad ol.signup li { border: 0; height: 42px; padding-bottom: 5px; }
+  .notepad ol.signup li::before { position: absolute; left: -44px; bottom: 0; width: 18px; text-align: right; color: #8a857a; }
+  .notepad ol.signup li { position: relative; }
+  .pen { position: absolute; width: 300px; height: 34px; z-index: 2; filter: drop-shadow(2px 6px 4px #0000004d); }
+  h3.section { font: 600 15px system-ui, sans-serif; margin: 56px 0 6px; }
+  .window { width: 1280px; height: 800px; overflow: hidden; position: relative; box-shadow: 0 0 0 1px #0003; }
+  .window > .sheet.wide { width: 1280px; height: 800px; padding: 28px 0 0; align-items: center; --row: 60px; --ppad: 16px; }
+  .sheet.wide > * { width: 540px; }
+  .sheet.wide .paper { transform: rotate(-.4deg); box-shadow: 0 1px 1px #0002, 0 6px 18px #00000024; }
+  .sheet.wide .spacer { display: none; }
+  .sheet.wide .found { margin: 0; height: 440px; }
+  .sheet.wide .found .paper { transform: translate(-50%, -50%) rotate(-6deg) scale(.72); }
+  .sheet.wide .below .act { width: auto; align-self: flex-start; padding: 11px 30px; }
+</style>
+</head>
+<body>
+<div class="board">
+<p><b>Exquisite Fruit visual design mockup.</b> You sit at a round wooden table. Only the game sheet is paper: a printed grid of 7 rows × 2 cells plus a full-width answer row, one word per cell, folding along its row lines and creased when unfolded. Each player writes in their own handwriting and pen colour on every screen; bots type. Waiting sheets pile up face down beside your sheet. The lobby is a spiral notepad. The seating chart (chairs around the table) opens from the Table button, and during reading the view zooms out to the whole table.</p>
+<p>Relies on two rule changes not yet in SPEC.md: asynchronous passing (sheets queue between players) and a "writing done" step the host ends with Start reading.</p>
+
+<div class="screens">
+
+<!-- HOME -->
+<figure><figcaption>1 · Home</figcaption>
+<div class="sheet">
+  <div class="meta"><b>Exquisite Fruit</b></div>
+  <p class="intro">Write a question together, one word each, with the sheet folded so you only see the word before yours. Then read it out to someone who never saw it.</p>
+  <div class="found">
+    <div class="paper"><div class="grid">
+    <div class="c"><span class="h maya">What</span></div><div class="c"><span class="h maya">soft</span></div>
+    <div class="c"><span class="h maya">fruit</span></div><div class="c"><span class="h sam">with</span></div>
+    <div class="c"><span class="h sam">fuzzy</span></div><div class="c"><span class="h alex">fruit</span></div>
+    <div class="c"><span class="h alex">grown</span></div><div class="c"><span class="h rui">in</span></div>
+    <div class="c"><span class="h rui">pie</span></div><div class="c"><span class="h jo">or</span></div>
+    <div class="c"><span class="h jo">glazes</span></div><div class="c"><span class="h priya">or</span></div>
+    <div class="c"><span class="h priya">brandy</span></div><div class="c"><span class="h ben">fruit?</span></div>
+    <div class="c ans"><span class="h ben">Apricot</span></div>
+  </div></div>
+  </div>
+  <div class="spacer"></div>
+  <div class="below">
+    <button class="act primary">Start a room</button>
+    <div style="display:flex;gap:10px;align-items:flex-end;margin-top:8px">
+      <div style="flex:1;border-bottom:1px solid #1e1d1b55;height:44px;display:flex;align-items:flex-end;gap:10px;padding-bottom:3px"><span class="small" style="padding-bottom:4px">Room code</span><span class="h alex" style="letter-spacing:3px">K7Q<span class="caret"></span></span></div>
+      <button class="act" style="width:auto;padding:12px 22px">Join</button>
+    </div>
+  </div>
+</div></figure>
+
+<!-- LOBBY -->
+<figure><figcaption>2 · Lobby (you are Alex)</figcaption>
+<div class="sheet">
+  <div class="meta"><span>Room K7QM4</span><span>7 of 9 needed</span></div>
+  <p class="note">Waiting for Maya to start. Two more people are needed, or Maya can fill the open seats with bots.</p>
+  <div class="padwrap">
+    <div class="notepad">
+      <div class="coils"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="inv">Invite <span>exquisite-fruit.pallpointben.com/?room=K7QM4</span><button class="mini">Copy</button></div>
+      <ol class="signup"><li><span class="h maya">Maya</span><span class="note2">host</span></li><li><span class="h alex">Alex</span><span class="note2">you</span></li><li><span class="h sam">Sam</span></li><li><span class="h rui">Rui</span></li><li class="away"><span class="h jo">Jo</span><span class="note2">away</span></li><li><span class="h ben">Ben</span></li><li><span class="h priya">Priya</span></li><li></li><li></li></ol>
+    </div>
+    <svg class="pen" viewBox="0 0 230 26" style="right:-34px;bottom:4px;transform:rotate(-26deg)">
+      <defs><linearGradient id="barrel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b4558"/><stop offset=".35" stop-color="#1d2433"/><stop offset="1" stop-color="#0f141e"/></linearGradient>
+      <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eef0f2"/><stop offset=".5" stop-color="#a7adb5"/><stop offset="1" stop-color="#6f757d"/></linearGradient></defs>
+      <path d="M2 13 L26 7 L26 19 Z" fill="url(#metal)"/>
+      <rect x="24" y="6" width="34" height="14" rx="3" fill="url(#metal)"/>
+      <rect x="54" y="4" width="160" height="18" rx="8" fill="url(#barrel)"/>
+      <rect x="196" y="4.5" width="30" height="17" rx="8" fill="url(#metal)"/>
+      <rect x="140" y="1" width="80" height="5" rx="2.5" fill="url(#metal)"/>
+    </svg>
+  </div>
+</div></figure>
+
+<!-- LOBBY HOST -->
+<figure><figcaption>2b · Lobby, host's view</figcaption>
+<div class="sheet">
+  <div class="meta"><span>Room K7QM4</span><span>7 of 9 needed</span></div>
+  <p class="note">Two more people are needed, or fill the open seats with bots.</p>
+  <div class="padwrap">
+    <div class="notepad">
+      <div class="coils"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="inv">Invite <span>exquisite-fruit.pallpointben.com/?room=K7QM4</span><button class="mini">Copy</button></div>
+      <ol class="signup"><li><span class="h maya">Maya</span><span class="note2">you, host</span></li><li><span class="h alex">Alex</span></li><li><span class="h sam">Sam</span></li><li><span class="h rui">Rui</span></li><li class="away"><span class="h jo">Jo</span><span class="note2">away</span></li><li><span class="h ben">Ben</span></li><li><span class="h priya">Priya</span></li><li></li><li></li></ol>
+    </div>
+    <svg class="pen" viewBox="0 0 230 26" style="right:-34px;bottom:4px;transform:rotate(-26deg)">
+      <defs><linearGradient id="barrel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b4558"/><stop offset=".35" stop-color="#1d2433"/><stop offset="1" stop-color="#0f141e"/></linearGradient>
+      <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eef0f2"/><stop offset=".5" stop-color="#a7adb5"/><stop offset="1" stop-color="#6f757d"/></linearGradient></defs>
+      <path d="M2 13 L26 7 L26 19 Z" fill="url(#metal)"/>
+      <rect x="24" y="6" width="34" height="14" rx="3" fill="url(#metal)"/>
+      <rect x="54" y="4" width="160" height="18" rx="8" fill="url(#barrel)"/>
+      <rect x="196" y="4.5" width="30" height="17" rx="8" fill="url(#metal)"/>
+      <rect x="140" y="1" width="80" height="5" rx="2.5" fill="url(#metal)"/>
+    </svg>
+  </div>
+  <div class="spacer"></div>
+  <div class="below">
+    <button class="act" disabled>Start game</button>
+    <button class="act primary">Start with 2 bots</button>
+  </div>
+</div></figure>
+
+<!-- WRITING -->
+<figure><figcaption>3 · Writing, pass 3: rows 1–2 folded, two cells to fill</figcaption>
+<div class="sheet">
+  <div class="meta"><span>Room K7QM4 · Pass 3 of 7</span><button class="mini">Table</button></div>
+  <div class="pilelabels"><span>1 waiting for Bot 1</span><span>2 waiting for you</span></div>
+  <div class="deskrow">
+    <div class="pile out"><div class="ps" style="transform-origin:right top;transform:translate(0px,18px) rotate(5deg) scale(.82)"></div></div>
+    <div class="pile in"><div class="ps" style="transform-origin:left top;transform:translate(6px,26px) rotate(-6.5deg) scale(.82)"></div><div class="ps" style="transform-origin:left top;transform:translate(0px,18px) rotate(-3.5deg) scale(.82)"></div></div>
+  <div class="paper"><div class="grid">
+    <div class="flap"><span class="maya" style="left:90px">mnvw</span><span class="maya" style="left:250px">lnl</span></div>
+    <div class="flap last"><span class="maya" style="left:110px">wnmrq</span><span class="sam" style="left:260px">lmnvq</span></div>
+    <div class="c"><span class="h sam">do</span></div><div class="c you input"><span class="tag">you</span><span class="h alex">climb<span class="caret"></span></span></div>
+    <div class="c you input"><span class="tag">you</span></div><div class="c"></div>
+    <div class="c"></div><div class="c"></div>
+    <div class="c"></div><div class="c"></div>
+    <div class="c"></div><div class="c"></div>
+    <div class="c"></div><div class="c"></div>
+    <div class="c ans"><span class="h ben">Mount Everest</span></div>
+  </div></div>
+  </div>
+  <div class="spacer"></div>
+  <div class="below"><button class="act primary">Fold and pass to Bot 1</button></div>
+</div></figure>
+
+<!-- TABLE OPEN -->
+<figure><figcaption>3b · Writing, after tapping Table</figcaption>
+<div class="sheet" data-under="3 ">
+  <div class="backdrop"></div>
+  <div class="modal">
+    <div class="meta"><span>Table</span><button class="mini">Close</button></div>
+    <div class="seating" data-seats='{"you": "Alex", "status": {"Sam": "writing", "Alex": "writing", "Bot 1": "writing", "Rui": "writing", "Jo": "writing"}, "piles": {"Alex": 2, "Bot 1": 1, "Sam": 1}}'></div>
+  </div>
+</div></figure>
+
+<!-- WAITING -->
+<figure><figcaption>4 · Waiting for the next sheet</figcaption>
+<div class="sheet">
+  <div class="meta"><span>Room K7QM4</span><button class="mini">Table</button></div>
+  <div class="pilelabels"><span>2 waiting for Bot 1</span><span>0 waiting for you</span></div>
+  <div class="deskrow">
+    <div class="pile out"><div class="ps" style="transform-origin:right top;transform:translate(6px,26px) rotate(6.5deg) scale(.82)"></div><div class="ps" style="transform-origin:right top;transform:translate(0px,18px) rotate(3.5deg) scale(.82)"></div></div>
+    <div class="slot"><p class="waitmsg" style="margin:0">Waiting for Sam to pass you a sheet.</p></div>
+  </div>
+</div></figure>
+
+<!-- TRANSITION -->
+<figure><figcaption>4b · Writing done: who reads what</figcaption>
+<div class="sheet overview">
+  <div class="meta"><span>Room K7QM4</span><span>All 9 sheets finished</span></div>
+  <p class="lead">Every question is written. Now they get read aloud.</p>
+  <p class="note" style="margin-bottom:6px">Each sheet sits folded in front of whoever wrote its last word. That person reads it aloud to the player on their left, who hasn't seen it, and they guess the answer. Maya goes first, then it goes clockwise.</p>
+  <div class="seating" data-seats='{"you": "Alex", "sheets": {"Ben": "folded", "Maya": "folded", "Sam": "folded", "Alex": "folded", "Bot 1": "folded", "Rui": "folded", "Jo": "folded", "Priya": "folded", "Bot 2": "folded"}, "status": {"Maya": "reads first"}, "active": ["Maya"]}'></div>
+  <div class="spacer"></div>
+  <div class="below">
+    <p class="print">You read third, to Bot 1.</p>
+    <p class="small" style="margin:0">Waiting for Maya to start the reading.</p>
+  </div>
+</div></figure>
+
+<!-- TRANSITION HOST -->
+<figure><figcaption>4c · Writing done, host's view (you are Maya)</figcaption>
+<div class="sheet overview">
+  <div class="meta"><span>Room K7QM4</span><span>All 9 sheets finished</span></div>
+  <p class="lead">Every question is written. Now they get read aloud.</p>
+  <p class="note" style="margin-bottom:6px">Each sheet sits folded in front of whoever wrote its last word. That person reads it aloud to the player on their left, who hasn't seen it, and they guess the answer. You go first, then it goes clockwise.</p>
+  <div class="seating" data-seats='{"you": "Maya", "sheets": {"Ben": "folded", "Maya": "folded", "Sam": "folded", "Alex": "folded", "Bot 1": "folded", "Rui": "folded", "Jo": "folded", "Priya": "folded", "Bot 2": "folded"}, "status": {"Maya": "reads first"}, "active": ["Maya"]}'></div>
+  <div class="spacer"></div>
+  <div class="below">
+    <p class="print">You read first, to Sam.</p>
+    <button class="act primary">Start reading</button>
+  </div>
+</div></figure>
+
+<!-- READER -->
+<figure><figcaption>5 · Reading: your turn to read (you are Priya)</figcaption>
+<div class="sheet">
+  <div class="meta"><span>Room K7QM4 · Sheet 7 of 9</span><button class="mini">Table</button></div>
+  <p class="lead" style="margin-top:0">Your turn. Read this aloud to Bot 2.</p>
+  <div class="paper"><div class="grid creased">
+    <div class="c"><span class="h maya">Which</span></div><div class="c"><span class="h maya">tall</span></div>
+    <div class="c"><span class="h maya">pointy</span></div><div class="c"><span class="h sam">thing</span></div>
+    <div class="c"><span class="h sam">do</span></div><div class="c"><span class="h alex">climbers</span></div>
+    <div class="c"><span class="h alex">with</span></div><div class="c"><span class="h bot">frozen</span></div>
+    <div class="c"><span class="h bot">beards</span></div><div class="c"><span class="h rui">brag</span></div>
+    <div class="c"><span class="h rui">about</span></div><div class="c"><span class="h jo">at</span></div>
+    <div class="c"><span class="h jo">fancy</span></div><div class="c you"><span class="h priya">parties?</span></div>
+    <div class="flap last" style="height:22px"><span class="ben" style="left:130px;top:-3px">Mmvnl Ewrnwl</span></div>
+  </div></div>
+  <div class="spacer"></div>
+  <div class="below">
+    <p class="small" style="margin:0">The answer is folded under. Unfold it once Bot 2 has guessed.</p>
+    <p class="print"><span class="small">Bot 2 guessed</span> <span class="h bot" style="font-size:17px">Kilimanjaro</span></p>
+    <button class="act primary">Unfold for everyone</button>
+  </div>
+</div></figure>
+
+<!-- GUESSER -->
+<figure><figcaption>5b · Reading: you're the one guessing (you are Priya)</figcaption>
+<div class="sheet overview">
+  <div class="meta"><span>Room K7QM4 · Sheet 6 of 9</span></div>
+  <p class="lead">Jo is reading you a question.</p>
+  <p class="note" style="margin-bottom:6px">Listen, then guess the answer out loud. You haven't seen this sheet.</p>
+  <div class="seating" data-seats='{"you": "Priya", "sheets": {"Jo": "held", "Priya": "folded", "Bot 2": "folded", "Ben": "folded"}, "center": 5, "status": {"Jo": "reading", "Priya": "guessing"}, "active": ["Jo", "Priya"]}'></div>
+</div></figure>
+
+<!-- LISTENER -->
+<figure><figcaption>6 · Reading: everyone else (you are Alex)</figcaption>
+<div class="sheet overview">
+  <div class="meta"><span>Room K7QM4 · Sheet 7 of 9</span></div>
+  <p class="lead">Priya is reading a question to Bot 2.</p>
+  <p class="note" style="margin-bottom:6px">Six sheets have been read; they're in the middle. Bot 2 and Ben still have theirs.</p>
+  <div class="seating" data-seats='{"sheets": {"Priya": "held", "Bot 2": "folded", "Ben": "folded"}, "center": 6, "status": {"Priya": "reading", "Bot 2": "guessing"}, "active": ["Priya", "Bot 2"], "you": "Alex"}'></div>
+</div></figure>
+
+<!-- REVEALED -->
+<figure><figcaption>7 · Unfolded: everyone sees the whole sheet</figcaption>
+<div class="sheet">
+  <div class="meta"><span>Room K7QM4 · Sheet 7 of 9</span><button class="mini">Table</button></div>
+  <div class="paper"><div class="grid creased">
+    <div class="c"><span class="by">Maya</span><span class="h maya">Which</span></div><div class="c"><span class="by">Maya</span><span class="h maya">tall</span></div>
+    <div class="c"><span class="by">Maya</span><span class="h maya">pointy</span></div><div class="c"><span class="by">Sam</span><span class="h sam">thing</span></div>
+    <div class="c"><span class="by">Sam</span><span class="h sam">do</span></div><div class="c"><span class="by">Alex</span><span class="h alex">climbers</span></div>
+    <div class="c"><span class="by">Alex</span><span class="h alex">with</span></div><div class="c"><span class="by">Bot 1</span><span class="h bot">frozen</span></div>
+    <div class="c"><span class="by">Bot 1</span><span class="h bot">beards</span></div><div class="c"><span class="by">Rui</span><span class="h rui">brag</span></div>
+    <div class="c"><span class="by">Rui</span><span class="h rui">about</span></div><div class="c"><span class="by">Jo</span><span class="h jo">at</span></div>
+    <div class="c"><span class="by">Jo</span><span class="h jo">fancy</span></div><div class="c"><span class="by">Priya</span><span class="h priya">parties?</span></div>
+    <div class="c ans"><span class="by">Ben</span><span class="h ben">Mount Everest</span></div>
+  </div></div>
+  <div class="spacer"></div>
+  <div class="below">
+    <p class="print"><span class="small">Bot 2 guessed</span> <span class="h bot" style="font-size:17px">Kilimanjaro</span></p>
+    <p class="small" style="margin:0">Next, Bot 2 reads to Ben.</p>
+    <button class="act primary">Next reader: Bot 2</button>
+  </div>
+</div></figure>
+
+</div>
+
+<h3 class="section">Desktop browser, 1280 × 800</h3>
+<p style="max-width:760px;margin:0 0 24px;line-height:1.5">The same screens in a wide window. The piles of waiting sheets get room on both sides of your sheet. The seating opens from the Table button, the same as on a phone.</p>
+<div class="screens" id="desktop"></div>
+</div>
+<script>
+  const SEATS = ["Ben", "Maya", "Sam", "Alex", "Bot 1", "Rui", "Jo", "Priya", "Bot 2"];
+  const HAND = { "Ben": "ben", "Maya": "maya", "Sam": "sam", "Alex": "alex", "Rui": "rui", "Jo": "jo", "Priya": "priya", "Bot 1": "bot", "Bot 2": "bot" };
+  function renderSeating(el, { you, status, piles, sheets, center, active: lit }) {
+    status = status || {}; piles = piles || {};
+    el.innerHTML = "";
+    const w = el.clientWidth, h = el.clientHeight, cx = w / 2, cy = h / 2;
+    const R = Math.min(w, h) / 2 - 84, n = SEATS.length, me = SEATS.indexOf(you);
+    const pos = (k, f) => { const a = (90 + k * 360 / n) * Math.PI / 180; return [cx + R * f * Math.cos(a), cy + R * f * Math.sin(a)]; };
+    const top = document.createElement("div");
+    top.className = "tabletop";
+    Object.assign(top.style, { left: cx - R + "px", top: cy - R + "px", width: 2 * R + "px", height: 2 * R + "px" });
+    el.append(top);
+    SEATS.forEach((name, i) => {
+      const count = piles[name]; if (!count) return;
+      const k = ((i - me + n) % n) - .5, [x, y] = pos(k, .58);
+      const ang = 90 + k * 360 / n - 90;
+      const heap = document.createElement("div");
+      heap.className = "heap";
+      heap.style.left = x - 9 + "px"; heap.style.top = y - 12 + "px";
+      heap.innerHTML = Array.from({ length: count }, (_, j) => `<i style="left:${j * 3}px;top:${-j * 2}px;transform:rotate(${ang + [-8, 6, -2][j % 3]}deg)"></i>`).join("");
+      el.append(heap);
+    });
+    if (!sheets) { sheets = {}; for (const [nm, st] of Object.entries(status)) if (["writing", "reading"].includes(st)) sheets[nm] = "held"; }
+    for (let j = 0; j < (center || 0); j++) {
+      const c = document.createElement("div");
+      c.className = "held";
+      c.style.left = cx + [-6, 5, -2, 7, -4, 2, 0, -7, 4][j] + "px"; c.style.top = cy + [3, -4, 6, 1, -6, 4, -2, 0, 5][j] + "px";
+      c.style.transform = `translate(-50%, -50%) rotate(${[-14, 9, -4, 18, -22, 6, 12, -9, 25][j]}deg)`;
+      el.append(c);
+    }
+    SEATS.forEach((name, i) => {
+      if (!sheets[name]) return;
+      const k = (i - me + n) % n, [x, y] = pos(k, .8);
+      const held = document.createElement("div");
+      held.className = "held" + (sheets[name] === "folded" ? " folded" : "");
+      held.style.left = x + "px"; held.style.top = y + "px";
+      held.style.transform = `translate(-50%, -50%) rotate(${k * 360 / n + [-5, 4, -2][i % 3]}deg)`;
+      el.append(held);
+    });
+    SEATS.forEach((name, i) => {
+      const k = (i - me + n) % n, deg = 90 + k * 360 / n;
+      const [x, y] = pos(k, 1 + 22 / R), [lx, ly] = pos(k, 1 + 54 / R);
+      const st = status[name] || "";
+      const active = ["writing", "reading", "guessing"].includes(st);
+      const parts = st && st !== "writing" ? [st] : [];
+      const chair = document.createElement("div");
+      chair.className = "chair" + (name === you ? " you" : "") + ((lit || []).includes(name) ? " on" : "");
+      chair.style.left = x + "px"; chair.style.top = y + "px";
+      chair.style.transform = `translate(-50%, -50%) rotate(${deg + 90}deg)`;
+      el.prepend(chair);
+      const who = document.createElement("div");
+      who.className = "who2";
+      who.style.left = lx + "px"; who.style.top = ly + "px";
+      who.innerHTML = name + (parts.length ? `<small><b>${parts[0]}</b></small>` : "");
+      el.append(who);
+    });
+  }
+  document.fonts.ready.then(() => {
+    for (const under of document.querySelectorAll("[data-under]")) {
+      const src = [...document.querySelectorAll("figure")].find(f => f.querySelector("figcaption").textContent.startsWith(under.dataset.under)).querySelector(".sheet");
+      for (const c of [...src.children].reverse()) under.prepend(c.cloneNode(true));
+    }
+    for (const el of document.querySelectorAll(".seating[data-seats]")) renderSeating(el, JSON.parse(el.dataset.seats));
+
+    const pick = { "1 ": "Home", "2 ": "Lobby", "2b": "Lobby, host", "3 ": "Writing", "3b": "Table open", "4 ": "Waiting", "4b": "Writing done", "4c": "Writing done, host", "5 ": "Reading: reader", "5b": "Reading: guesser", "6 ": "Reading: everyone else", "7 ": "Unfolded" };
+    for (const fig of [...document.querySelectorAll(".screens figure")]) {
+      const cap = fig.querySelector("figcaption").textContent;
+      const key = Object.keys(pick).find(k => cap.startsWith(k));
+      if (!key) continue;
+      const out = document.createElement("figure");
+      out.innerHTML = `<figcaption>Desktop · ${pick[key]}</figcaption><div class="window"></div>`;
+      const sheet = fig.querySelector(".sheet").cloneNode(true);
+      sheet.classList.add("wide");
+      out.querySelector(".window").append(sheet);
+      document.getElementById("desktop").append(out);
+      for (const el of sheet.querySelectorAll(".seating[data-seats]")) renderSeating(el, JSON.parse(el.dataset.seats));
+    }
+  });
+</script>
+</body>
+</html>
