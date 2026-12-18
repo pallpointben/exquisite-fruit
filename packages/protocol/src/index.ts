@@ -4,11 +4,14 @@ export type ClientMessage =
   | { type: "join"; name: string }
   | { type: "resume"; token: string }
   | { type: "leave" }
-  | { type: "start" }
+  /** With fillWithBots, bots fill the table up to the minimum when there are not enough players. */
+  | { type: "start"; fillWithBots?: boolean }
   | { type: "submitAnswer"; answer: string }
   | { type: "submitWords"; words: string[] }
   | { type: "reveal" }
-  | { type: "next" };
+  | { type: "next" }
+  /** Host only: permanently replaces an offline player with a bot for the rest of the game. */
+  | { type: "replaceWithBot"; playerId: string };
 
 export type ServerMessage =
   /** Sent after join/resume. The client stores the token to resume later. */
@@ -49,8 +52,11 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       return Array.isArray(m.words) && m.words.every(isString)
         ? { type: "submitWords", words: m.words }
         : null;
-    case "leave":
+    case "replaceWithBot":
+      return isString(m.playerId) ? { type: "replaceWithBot", playerId: m.playerId } : null;
     case "start":
+      return m.fillWithBots === true ? { type: "start", fillWithBots: true } : { type: "start" };
+    case "leave":
     case "reveal":
     case "next":
       return { type: m.type };

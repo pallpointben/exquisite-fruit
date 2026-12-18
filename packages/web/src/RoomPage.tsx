@@ -57,7 +57,28 @@ function Game({ view, online, send }: { view: View; online: string[]; send: Send
   const nameOf = (id: string) => view.players.find((p) => p.id === id)?.name ?? "Unknown";
   const names = (ids: string[]) => ids.map(nameOf).join(", ");
   const isHost = view.you === view.hostId;
+  const isBot = (id: string) => view.players.some((p) => p.id === id && p.bot);
+  const humans = view.players.filter((p) => !p.bot).length;
+  const missing = MIN_PLAYERS - humans;
+  const startButtons = (label: string) => (
+    <>
+      <button onClick={() => send({ type: "start" })} disabled={missing > 0}>
+        {label}
+      </button>
+      {missing > 0 && (
+        <button onClick={() => send({ type: "start", fillWithBots: true })}>
+          Start with {missing} {missing === 1 ? "bot" : "bots"}
+        </button>
+      )}
+    </>
+  );
   const order = view.phase === "lobby" ? view.players.map((p) => p.id) : view.seating;
+  const inGame = view.phase === "answering" || view.phase === "writing" || view.phase === "reading";
+  const replace = (id: string) => {
+    if (confirm(`Replace ${nameOf(id)} with a bot? They will be out of this game for good.`)) {
+      send({ type: "replaceWithBot", playerId: id });
+    }
+  };
 
   return (
     <>
@@ -68,7 +89,10 @@ function Game({ view, online, send }: { view: View; online: string[]; send: Send
             {nameOf(id)}
             {id === view.hostId && " (host)"}
             {id === view.you && " (you)"}
-            {!online.includes(id) && " (offline)"}
+            {isBot(id) ? " (bot)" : !online.includes(id) && " (offline)"}
+            {isHost && inGame && !isBot(id) && !online.includes(id) && id !== view.you && (
+              <button onClick={() => replace(id)}>Replace with bot</button>
+            )}
           </li>
         ))}
       </ol>
@@ -76,11 +100,7 @@ function Game({ view, online, send }: { view: View; online: string[]; send: Send
       {view.phase === "lobby" && (
         <section>
           <p>{view.players.length} joined. At least {MIN_PLAYERS} players are needed to start.</p>
-          {isHost && (
-            <button onClick={() => send({ type: "start" })} disabled={view.players.length < MIN_PLAYERS}>
-              Start game
-            </button>
-          )}
+          {isHost && startButtons("Start game")}
           <button onClick={() => send({ type: "leave" })}>Leave room</button>
         </section>
       )}
@@ -117,13 +137,16 @@ function Game({ view, online, send }: { view: View; online: string[]; send: Send
           <h2>Reading</h2>
           {view.readerId === view.you ? (
             <p>Read this question aloud to {nameOf(view.guesserId)}.</p>
+          ) : isBot(view.readerId) ? (
+            <p>{nameOf(view.readerId)} is a bot, so its question for {nameOf(view.guesserId)} is shown to everyone.</p>
           ) : view.guesserId === view.you ? (
             <p>{nameOf(view.readerId)} is reading a question to you. Guess the answer aloud.</p>
           ) : (
             <p>{nameOf(view.readerId)} is reading a question to {nameOf(view.guesserId)}.</p>
           )}
           {view.sheet && <RevealedSheetTable sheet={view.sheet} showAnswer={view.revealed || view.readerId === view.you} />}
-          {view.readerId === view.you &&
+          {view.guess && <p>{nameOf(view.guesserId)} guesses: {view.guess}</p>}
+          {(view.readerId === view.you || (isBot(view.readerId) && isHost)) &&
             (view.revealed ? (
               <button onClick={() => send({ type: "next" })}>Next</button>
             ) : (
@@ -135,11 +158,7 @@ function Game({ view, online, send }: { view: View; online: string[]; send: Send
       {view.phase === "finished" && (
         <section>
           <h2>Game over</h2>
-          {isHost && (
-            <button onClick={() => send({ type: "start" })} disabled={view.players.length < MIN_PLAYERS}>
-              Play again
-            </button>
-          )}
+          {isHost && startButtons("Play again")}
           <button onClick={() => send({ type: "leave" })}>Leave room</button>
         </section>
       )}

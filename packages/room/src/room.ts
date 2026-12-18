@@ -1,5 +1,6 @@
-import { apply, createRoom, viewFor, type Action, type RoomState } from "@exquisite-fruit/core";
+import { apply, createRoom, MIN_PLAYERS, viewFor, type Action, type Player, type RoomState } from "@exquisite-fruit/core";
 import { parseClientMessage, type ClientMessage, type ServerMessage } from "@exquisite-fruit/protocol";
+import { nextBotMove, type BotBrain } from "./bots.ts";
 
 export interface StoredRoom {
   /** null after the room is created but before anyone has joined. */
@@ -49,6 +50,8 @@ export interface RoomDeps {
   connections: Connections;
   random: Random;
   archive?: Archive;
+  /** Plays for players the host replaced with bots. Without it, players cannot be replaced. */
+  bots?: BotBrain;
 }
 
 /**
@@ -58,6 +61,9 @@ export interface RoomDeps {
 export class Room {
   private queue: Promise<void> = Promise.resolve();
   private readonly deps: RoomDeps;
+  /** Keys of bot moves being worked on, so each is only requested once. */
+  private readonly botMoves = new Set<string>();
+  private readonly pendingBotMoves = new Set<Promise<void>>();
 
   constructor(deps: RoomDeps) {
     this.deps = deps;
@@ -98,6 +104,12 @@ export class Room {
     return this.serialize(() => this.process(connectionId, raw));
   }
 
+  /** Resolves once no bot moves are in progress. For tests. */
+  async settled(): Promise<void> {
+    while (this.pendingBotMoves.size > 0) await Promise.allSettled([...this.pendingBotMoves]);
+    await this.queue;
+  }
+
   /** Call after a connection has closed, so others see the updated online list. */
   handleClose(): Promise<void> {
     return this.serialize(async () => {
@@ -129,33 +141,82 @@ export class Room {
       connections.send(connectionId, { type: "error", message: "Join first" });
       return;
     }
+    const wantsBots = message.type === "replaceWithBot" || (message.type === "start" && message.fillWithBots);
+    if (wantsBots && !this.deps.bots) {
+      connections.send(connectionId, { type: "error", message: "Bots are not available" });
+      return;
+    }
     const action = this.toAction(message, playerId, room.state);
-    const result = apply(room.state, action);
+    const result = apply(room.state, action, this.online());
     if (!result.ok) {
       connections.send(connectionId, { type: "error", message: result.error });
       return;
     }
-    const finished = room.state.game?.phase !== "finished" && result.state.game?.phase === "finished";
+    const previous = room.state;
     room.state = result.state;
 
-    if (message.type === "leave") {
+    // A player who leaves, or is replaced by a bot, loses their seat for good.
+    const removed = message.type === "leave" ? playerId : message.type === "replaceWithBot" ? message.playerId : null;
+    if (removed) {
       for (const [token, id] of Object.entries(room.sessions)) {
-        if (id === playerId) delete room.sessions[token];
+        if (id === removed) delete room.sessions[token];
       }
-      await this.deps.store.save(room);
+    }
+    await this.deps.store.save(room);
+    if (removed) {
       for (const c of connections.attached()) {
-        if (c.playerId !== playerId) continue;
+        if (c.playerId !== removed) continue;
         connections.detach(c.connectionId);
         connections.send(c.connectionId, { type: "left" });
       }
-    } else {
-      await this.deps.store.save(room);
     }
-    this.broadcast(result.state);
-    if (finished) {
+    await this.afterChange(previous, result.state);
+  }
+
+  private async afterChange(previous: RoomState | null, state: RoomState): Promise<void> {
+    this.broadcast(state);
+    if (previous?.game?.phase !== "finished" && state.game?.phase === "finished") {
       // Archiving is best effort; a failure must not affect the game.
-      await this.deps.archive?.gameFinished(result.state).catch((error) => console.error("Archive failed", error));
+      await this.deps.archive?.gameFinished(state).catch((error) => console.error("Archive failed", error));
     }
+    this.driveBots(state);
+  }
+
+  /** Starts any moves bots owe. Each result is applied later, like a message from that bot. */
+  private driveBots(state: RoomState): void {
+    const brain = this.deps.bots;
+    if (!brain) return;
+    for (const player of state.players) {
+      if (!player.bot) continue;
+      const move = nextBotMove(state, player.id);
+      if (!move || this.botMoves.has(move.key)) continue;
+      this.botMoves.add(move.key);
+      const pending: Promise<void> = move
+        .run(brain)
+        .then((action) => this.serialize(() => this.applyBotAction(action)))
+        .catch((error) => console.error("Bot move failed", error))
+        .finally(() => {
+          this.botMoves.delete(move.key);
+          this.pendingBotMoves.delete(pending);
+        });
+      this.pendingBotMoves.add(pending);
+    }
+  }
+
+  private async applyBotAction(action: Action): Promise<void> {
+    const room = await this.deps.store.load();
+    if (!room?.state) return;
+    const result = apply(room.state, action, this.online());
+    // The game may have moved on while the bot was thinking.
+    if (!result.ok) return;
+    const previous = room.state;
+    room.state = result.state;
+    await this.deps.store.save(room);
+    await this.afterChange(previous, result.state);
+  }
+
+  private online(): string[] {
+    return [...new Set(this.deps.connections.attached().map((c) => c.playerId))];
   }
 
   private toAction(
@@ -164,12 +225,15 @@ export class Room {
     state: RoomState,
   ): Action {
     switch (message.type) {
-      case "start":
-        return {
-          type: "start",
-          playerId,
-          seating: this.deps.random.shuffle(state.players.map((p) => p.id)),
-        };
+      case "start": {
+        const { random } = this.deps;
+        const humans = random.shuffle(state.players.filter((p) => !p.bot).map((p) => p.id));
+        const bots = message.fillWithBots ? fillerBots(state, MIN_PLAYERS - humans.length, random) : [];
+        // Humans sit together; the bots take the remaining seats.
+        return { type: "start", playerId, seating: [...humans, ...bots.map((b) => b.id)], bots };
+      }
+      case "replaceWithBot":
+        return { type: "replaceWithBot", playerId, targetId: message.playerId };
       case "submitAnswer":
         return { type: "submitAnswer", playerId, answer: message.answer };
       case "submitWords":
@@ -209,7 +273,7 @@ export class Room {
     await this.deps.store.save({ state, sessions: { ...room.sessions, [token]: player.id } });
     connections.attach(connectionId, player.id);
     connections.send(connectionId, { type: "welcome", playerId: player.id, token });
-    this.broadcast(state);
+    await this.afterChange(room.state, state);
   }
 
   private async resume(connectionId: string, token: string, room: StoredRoom | null): Promise<void> {
@@ -226,14 +290,26 @@ export class Room {
     connections.attach(connectionId, playerId);
     connections.send(connectionId, { type: "welcome", playerId, token });
     this.broadcast(room.state);
+    // Bot moves are not persisted, so a restarted server resumes them here.
+    this.driveBots(room.state);
   }
 
   private broadcast(state: RoomState): void {
     const { connections } = this.deps;
-    const attached = connections.attached();
-    const online = [...new Set(attached.map((c) => c.playerId))];
-    for (const { connectionId, playerId } of attached) {
-      connections.send(connectionId, { type: "state", view: viewFor(state, playerId), online });
+    const online = this.online();
+    for (const { connectionId, playerId } of connections.attached()) {
+      connections.send(connectionId, { type: "state", view: viewFor(state, playerId, online), online });
     }
   }
+}
+
+/** Bots named "Bot 1", "Bot 2", … skipping names people already use. */
+function fillerBots(state: RoomState, count: number, random: Random): Player[] {
+  const taken = new Set(state.players.filter((p) => !p.bot).map((p) => p.name.toLowerCase()));
+  const bots: Player[] = [];
+  for (let n = 1; bots.length < count; n++) {
+    const name = `Bot ${n}`;
+    if (!taken.has(name.toLowerCase())) bots.push({ id: random.id(), name, bot: true });
+  }
+  return random.shuffle(bots);
 }

@@ -3,8 +3,15 @@ import { passSlots, WRITERS } from "@exquisite-fruit/core";
 import type { ClientMessage, ServerMessage } from "@exquisite-fruit/protocol";
 import { MemoryConnections, MemoryStore } from "./memory.ts";
 import { Room, type Random } from "./room.ts";
+import type { BotBrain } from "./bots.ts";
 
-async function setup() {
+const testBrain: BotBrain = {
+  answer: async () => "Robot",
+  words: async ({ count, final }) => Array.from({ length: count }, (_, i) => (final && i === count - 1 ? "beep?" : "beep")),
+  guess: async (question) => `guess-${question.length}`,
+};
+
+async function setup(bots: BotBrain | null = testBrain) {
   const store = new MemoryStore();
   const connections = new MemoryConnections();
   let counter = 0;
@@ -12,7 +19,7 @@ async function setup() {
     id: () => `id${counter++}`,
     shuffle: (items) => [...items].reverse(),
   };
-  const room = new Room({ store, connections, random });
+  const room = new Room({ store, connections, random, bots: bots ?? undefined });
   await room.create();
   const send = (connectionId: string, message: ClientMessage) =>
     room.handleMessage(connectionId, JSON.stringify(message));
@@ -200,5 +207,115 @@ describe("Room", () => {
 
     await t.send("c0", { type: "start" });
     expect(t.lastState("c5").view.phase).toBe("answering");
+  });
+
+  it("replaces an offline player with a bot that plays the rest of the game", async () => {
+    const t = await setup();
+    const conns = await joinAll(t, 9);
+    const ids = conns.map((c) => t.welcome(c).playerId);
+    await t.send("c0", { type: "start" });
+    const botId = ids[4]!;
+    const { token } = t.welcome("c4");
+    t.connections.disconnect("c4");
+    await t.room.handleClose();
+
+    await t.send("c1", { type: "replaceWithBot", playerId: botId });
+    expect(t.last("c1")).toMatchObject({ type: "error", message: expect.stringMatching(/host/) });
+    await t.send("c0", { type: "replaceWithBot", playerId: botId });
+    expect(t.lastState("c0").view.players.find((p) => p.id === botId)?.bot).toBe(true);
+
+    // The replaced player's session is gone.
+    t.connections.connect("c4b");
+    await t.send("c4b", { type: "resume", token });
+    expect(t.last("c4b")).toEqual({ type: "sessionNotFound" });
+    t.connections.disconnect("c4b");
+
+    const humans = conns.filter((c) => c !== "c4");
+    for (const c of humans) await t.send(c, { type: "submitAnswer", answer: `answer-${c}` });
+    await t.room.settled();
+    for (let pass = 1; pass <= WRITERS; pass++) {
+      expect(t.lastState("c0").view).toMatchObject({ phase: "writing", pass });
+      for (const c of humans) {
+        await t.send(c, { type: "submitWords", words: Array.from({ length: passSlots(pass).count }, () => "w") });
+      }
+      await t.room.settled();
+    }
+
+    let sawBotReader = false;
+    let sawGuess = false;
+    for (let turn = 0; turn < 9; turn++) {
+      await t.room.settled();
+      const view = t.lastState("c0").view;
+      if (view.phase !== "reading") throw new Error(`expected reading, got ${view.phase}`);
+      if (view.guesserId === botId) {
+        expect(view.guess).toBe("guess-14");
+        sawGuess = true;
+      }
+      let actor = conns[ids.indexOf(view.readerId)]!;
+      if (view.readerId === botId) {
+        sawBotReader = true;
+        const seen = t.lastState("c7").view;
+        expect(seen).toMatchObject({ sheet: { answer: null } });
+        if (seen.phase === "reading") expect(seen.sheet?.words).toHaveLength(14);
+        actor = "c0";
+      }
+      await t.send(actor, { type: "reveal" });
+      await t.send(actor, { type: "next" });
+    }
+    expect(sawBotReader && sawGuess).toBe(true);
+    expect(t.lastState("c0").view.phase).toBe("finished");
+  });
+
+  it("refuses replacements when no bot brain is configured", async () => {
+    const t = await setup(null);
+    const conns = await joinAll(t, 9);
+    await t.send("c0", { type: "start" });
+    t.connections.disconnect("c4");
+    await t.send("c0", { type: "replaceWithBot", playerId: t.welcome(conns[4]!).playerId });
+    expect(t.last("c0")).toMatchObject({ type: "error", message: "Bots are not available" });
+  });
+
+  it("fills the table with bots that sit together and play a full game", async () => {
+    const t = await setup();
+    const conns = await joinAll(t, 3);
+    const ids = conns.map((c) => t.welcome(c).playerId);
+    await t.send("c1", { type: "start", fillWithBots: true });
+    expect(t.last("c1")).toMatchObject({ type: "error", message: expect.stringMatching(/host/) });
+    await t.send("c0", { type: "start", fillWithBots: true });
+
+    const view = t.lastState("c0").view;
+    if (view.phase !== "answering") throw new Error(`expected answering, got ${view.phase}`);
+    expect(view.seating).toHaveLength(9);
+    expect(view.players.filter((p) => p.bot).map((p) => p.name).sort()).toEqual(
+      ["Bot 1", "Bot 2", "Bot 3", "Bot 4", "Bot 5", "Bot 6"],
+    );
+    const humanSeats = ids.map((id) => view.seating.indexOf(id)).sort((a, b) => a - b);
+    expect(humanSeats).toEqual([0, 1, 2]);
+
+    for (const c of conns) await t.send(c, { type: "submitAnswer", answer: `answer-${c}` });
+    await t.room.settled();
+    for (let pass = 1; pass <= WRITERS; pass++) {
+      for (const c of conns) {
+        await t.send(c, { type: "submitWords", words: Array.from({ length: passSlots(pass).count }, () => "w") });
+      }
+      await t.room.settled();
+    }
+    for (let turn = 0; turn < 9; turn++) {
+      await t.room.settled();
+      const reading = t.lastState("c0").view;
+      if (reading.phase !== "reading") throw new Error(`expected reading, got ${reading.phase}`);
+      const reader = ids.indexOf(reading.readerId);
+      const actor = reader >= 0 ? conns[reader]! : "c0";
+      await t.send(actor, { type: "reveal" });
+      await t.send(actor, { type: "next" });
+    }
+    expect(t.lastState("c2").view.phase).toBe("finished");
+  });
+
+  it("refuses to fill with bots when no bot brain is configured", async () => {
+    const t = await setup(null);
+    await joinAll(t, 3);
+    await t.send("c0", { type: "start", fillWithBots: true });
+    expect(t.last("c0")).toMatchObject({ type: "error", message: "Bots are not available" });
   });
 });

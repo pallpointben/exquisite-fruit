@@ -38,6 +38,7 @@ function finishedState(): RoomState {
       firstReaderSeat: 0,
       readerTurn: 9,
       revealed: false,
+      guess: null,
     },
   };
 }

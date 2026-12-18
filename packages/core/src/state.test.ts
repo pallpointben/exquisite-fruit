@@ -9,16 +9,17 @@ import {
   type Action,
   type RoomState,
 } from "./state.ts";
+import { actingHostId } from "./state.ts";
 import { viewFor } from "./view.ts";
 
-function ok(state: RoomState, action: Action): RoomState {
-  const result = apply(state, action);
+function ok(state: RoomState, action: Action, online?: string[]): RoomState {
+  const result = apply(state, action, online);
   if (!result.ok) throw new Error(`${action.type} failed: ${result.error}`);
   return result.state;
 }
 
-function err(state: RoomState, action: Action): string {
-  const result = apply(state, action);
+function err(state: RoomState, action: Action, online?: string[]): string {
+  const result = apply(state, action, online);
   if (result.ok) throw new Error(`${action.type} unexpectedly succeeded`);
   return result.error;
 }
@@ -167,7 +168,7 @@ describe("reading", () => {
         if (current.phase !== "reading") throw new Error("expected reading");
         const view = viewFor(s, current.readerId);
         if (view.phase !== "reading") throw new Error("expected reading");
-        const authorSeat = ids.indexOf(view.sheet!.answer.replace("answer-", ""));
+        const authorSeat = ids.indexOf(view.sheet!.answer!.replace("answer-", ""));
         const touched = new Set(Array.from({ length: WRITERS + 1 }, (_, k) => ids[(authorSeat + k) % n]));
         expect(touched.has(view.guesserId)).toBe(false);
         expect(touched.has(view.readerId)).toBe(true);
@@ -217,5 +218,156 @@ describe("reading", () => {
     s = ok(s, { type: "start", playerId: "p0", seating });
     expect(s.game).toMatchObject({ phase: "answering", seating, pass: 0, readerTurn: 0 });
     expect(s.game?.sheets.every((sh) => sh.answer === null && sh.words.length === 0)).toBe(true);
+  });
+});
+
+describe("acting host", () => {
+  it("passes host controls clockwise while the host is offline, and keeps them once used", () => {
+    const { state, ids } = lobby(9);
+    const allBut = (...out: string[]) => ids.filter((id) => !out.includes(id));
+    expect(actingHostId(state, allBut("p0"))).toBe("p1");
+    expect(actingHostId(state, allBut("p0", "p1"))).toBe("p2");
+    expect(viewFor(state, "p5", allBut("p0")).hostId).toBe("p1");
+    expect(err(state, { type: "start", playerId: "p1", seating: ids }, allBut("p2"))).toMatch(/host/);
+    expect(err(state, { type: "start", playerId: "p2", seating: ids }, allBut("p0"))).toMatch(/host/);
+
+    const s = ok(state, { type: "start", playerId: "p1", seating: ids }, allBut("p0"));
+    expect(s.hostId).toBe("p1");
+    expect(actingHostId(s, ids)).toBe("p1");
+  });
+
+  it("follows seating order during a game", () => {
+    const { state } = lobby(9);
+    const seating = ["p3", "p0", "p8", "p1", "p2", "p4", "p5", "p6", "p7"];
+    const s = ok(state, { type: "start", playerId: "p0", seating });
+    expect(actingHostId(s, seating.filter((id) => id !== "p0" && id !== "p8"))).toBe("p1");
+  });
+});
+
+describe("bots", () => {
+  function midGame() {
+    const { state, ids } = lobby(9);
+    let s = ok(state, { type: "start", playerId: "p0", seating: ids });
+    for (const id of ids) s = ok(s, { type: "submitAnswer", playerId: id, answer: `answer-${id}` });
+    return { s, ids, allBut: (...out: string[]) => ids.filter((id) => !out.includes(id)) };
+  }
+
+  it("lets the acting host replace offline players only", () => {
+    const { s, allBut } = midGame();
+    const replace = (playerId: string, targetId: string) => ({ type: "replaceWithBot" as const, playerId, targetId });
+    expect(err(s, replace("p0", "p4"), allBut())).toMatch(/offline/);
+    expect(err(s, replace("p0", "p4"))).toMatch(/offline/);
+    expect(err(s, replace("p1", "p4"), allBut("p4"))).toMatch(/host/);
+    expect(err(s, replace("p0", "p9"), allBut("p4"))).toMatch(/Not in this game/);
+    expect(err(lobby(9).state, replace("p0", "p4"), ["p0"])).toMatch(/No game/);
+
+    const replaced = ok(s, replace("p0", "p4"), allBut("p4"));
+    expect(replaced.players.find((p) => p.id === "p4")?.bot).toBe(true);
+    expect(err(replaced, replace("p0", "p4"), allBut("p4"))).toMatch(/Already a bot/);
+
+    // An offline host can be replaced by whoever is acting host, who then keeps the role.
+    const hostReplaced = ok(s, replace("p1", "p0"), allBut("p0"));
+    expect(hostReplaced.hostId).toBe("p1");
+    expect(err(hostReplaced, replace("p1", "p1"), allBut("p0"))).toMatch(/yourself/);
+  });
+
+  it("shows a bot reader's question to everyone and lets the host run the turn", () => {
+    let { s, ids, allBut } = midGame();
+    for (let pass = 1; pass <= WRITERS; pass++) {
+      for (const id of ids) s = ok(s, { type: "submitWords", playerId: id, words: wordsFor(id, pass) });
+    }
+    s = ok(s, { type: "replaceWithBot", playerId: "p1", targetId: "p0" }, allBut("p0"));
+    const online = allBut("p0");
+
+    // p0 reads first (the original host) and is now a bot; p1 holds host controls.
+    const view = viewFor(s, "p5", online);
+    if (view.phase !== "reading") throw new Error("expected reading");
+    expect(view.readerId).toBe("p0");
+    expect(view.sheet?.words).toHaveLength(QUESTION_WORDS);
+    expect(view.sheet?.answer).toBeNull();
+
+    expect(err(s, { type: "reveal", playerId: "p5" }, online)).toMatch(/turn/);
+    s = ok(s, { type: "reveal", playerId: "p1" }, online);
+    expect(viewFor(s, "p5", online)).toMatchObject({ revealed: true, sheet: { answer: expect.any(String) } });
+    s = ok(s, { type: "next", playerId: "p1" }, online);
+    expect(viewFor(s, "p5", online)).toMatchObject({ readerId: "p1", guesserId: "p2" });
+  });
+
+  it("accepts one guess from a bot guesser per turn", () => {
+    let { s, ids, allBut } = midGame();
+    for (let pass = 1; pass <= WRITERS; pass++) {
+      for (const id of ids) s = ok(s, { type: "submitWords", playerId: id, words: wordsFor(id, pass) });
+    }
+    expect(err(s, { type: "guess", playerId: "p1", guess: "x" })).toMatch(/bot guesser/);
+    s = ok(s, { type: "replaceWithBot", playerId: "p0", targetId: "p1" }, allBut("p1"));
+    expect(err(s, { type: "guess", playerId: "p2", guess: "x" })).toMatch(/bot guesser/);
+    s = ok(s, { type: "guess", playerId: "p1", guess: "  Apricot " });
+    expect(viewFor(s, "p5")).toMatchObject({ guess: "Apricot" });
+    expect(err(s, { type: "guess", playerId: "p1", guess: "again" })).toMatch(/Already/);
+    s = ok(s, { type: "reveal", playerId: "p0" });
+    s = ok(s, { type: "next", playerId: "p0" });
+    expect(viewFor(s, "p5")).toMatchObject({ guess: null });
+  });
+
+  it("drops bots when the next game starts and frees their names", () => {
+    let { s, ids, allBut } = midGame();
+    for (let pass = 1; pass <= WRITERS; pass++) {
+      for (const id of ids) s = ok(s, { type: "submitWords", playerId: id, words: wordsFor(id, pass) });
+    }
+    s = ok(s, { type: "replaceWithBot", playerId: "p0", targetId: "p4" }, allBut("p4"));
+    for (const id of ids) {
+      const actor = id === "p4" ? "p0" : id;
+      s = ok(s, { type: "reveal", playerId: actor }, allBut("p4"));
+      s = ok(s, { type: "next", playerId: actor }, allBut("p4"));
+    }
+    s = ok(s, { type: "join", player: { id: "p4b", name: "Player 4" } });
+    const humans = [...allBut("p4"), "p4b"];
+    s = ok(s, { type: "start", playerId: "p0", seating: humans });
+    expect(s.players.map((p) => p.id)).toEqual(humans);
+    expect(err(s, { type: "start", playerId: "p0", seating: ids })).toMatch(/Game in progress/);
+  });
+});
+
+describe("filling with bots", () => {
+  const bot = (n: number) => ({ id: `b${n}`, name: `Bot ${n}` });
+  const bots = Array.from({ length: 6 }, (_, i) => bot(i + 1));
+
+  it("fills the table to the minimum with humans seated together", () => {
+    const { state, ids } = lobby(3);
+    const seating = ["b1", "b2", ...ids, "b3", "b4", "b5", "b6"];
+    const s = ok(state, { type: "start", playerId: "p0", seating, bots });
+    expect(s.players).toHaveLength(9);
+    expect(s.players.filter((p) => p.bot).map((p) => p.id)).toEqual(bots.map((b) => b.id));
+    expect(s.game?.seating).toEqual(seating);
+    // Wrapping around the end of the seating still counts as together.
+    ok(state, { type: "start", playerId: "p0", seating: ["p1", "p2", "b1", "b2", "b3", "b4", "b5", "b6", "p0"], bots });
+  });
+
+  it("rejects the wrong number of bots, split humans and clashing names", () => {
+    const { state, ids } = lobby(3);
+    expect(err(state, { type: "start", playerId: "p0", seating: [...ids, "b1", "b2", "b3", "b4", "b5"], bots: bots.slice(0, 5) })).toMatch(/up to 9/);
+    expect(err(state, { type: "start", playerId: "p0", seating: ["p0", "b1", "p1", "p2", "b2", "b3", "b4", "b5", "b6"], bots })).toMatch(/next to each other/);
+    const clash = [{ id: "b1", name: "player 1" }, ...bots.slice(1)];
+    expect(err(state, { type: "start", playerId: "p0", seating: [...ids, ...clash.map((b) => b.id)], bots: clash })).toMatch(/unique/);
+    expect(err(lobby(9).state, { type: "start", playerId: "p0", seating: [], bots: [bot(1)] })).toMatch(/up to 9/);
+  });
+
+  it("removes filler bots when the next game starts", () => {
+    const { state, ids } = lobby(3);
+    const seating = [...ids, ...bots.map((b) => b.id)];
+    let s = ok(state, { type: "start", playerId: "p0", seating, bots });
+    for (const id of seating) s = ok(s, { type: "submitAnswer", playerId: id, answer: "a" });
+    for (let pass = 1; pass <= WRITERS; pass++) {
+      for (const id of seating) s = ok(s, { type: "submitWords", playerId: id, words: wordsFor(id, pass) });
+    }
+    for (const id of seating) {
+      const actor = id.startsWith("b") ? "p0" : id;
+      s = ok(s, { type: "reveal", playerId: actor });
+      s = ok(s, { type: "next", playerId: actor });
+    }
+    expect(err(s, { type: "start", playerId: "p0", seating: ids })).toMatch(/at least 9/);
+    const again = [...bots].reverse().map((b) => ({ ...b, id: `${b.id}x` }));
+    s = ok(s, { type: "start", playerId: "p0", seating: [...ids, ...again.map((b) => b.id)], bots: again });
+    expect(s.players.filter((p) => p.bot).map((p) => p.id)).toEqual(again.map((b) => b.id));
   });
 });

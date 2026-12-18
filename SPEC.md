@@ -72,7 +72,26 @@ Each player is the last writer on exactly one sheet.
   current view. Leaving the room clears both.
 - Disconnected players are shown as offline to everyone. The game waits for
   them where their input is needed (a writing pass, or their reading turn).
-- If the host disconnects, the game waits for the host to return.
+- While the host is offline, host controls pass to the next online player
+  clockwise. That player becomes the host for good the first time they use a
+  host control; if the host returns first, they keep the role.
+
+## Bots
+
+- When fewer than 9 people are in the room, the host can start with bots
+  filling the remaining seats (named Bot 1, Bot 2, …). The humans sit next to
+  each other in a random order. Play again offers the same choice.
+- During a game, the host can replace any offline player with a bot. The
+  replaced player is out of that game for good (their session ends); they can
+  join again as a new player once it is over.
+- Bots only play the game they were added to; they are removed when the next
+  game starts.
+- A bot takes over the player's seat and sheets: it writes their answer and
+  words, played by an AI model (Claude Haiku), and writes random words if the
+  model is unavailable.
+- When a bot is the reader, its question is shown to everyone (the answer stays
+  hidden until revealed) and the host clicks Reveal and Next for it.
+- When a bot is the guesser, its guess is shown to everyone before the reveal.
 
 ## Technical design
 
@@ -132,4 +151,4 @@ table for the sheet), no CSS, no animation, no imagery, no UI libraries.
 ## Out of scope for v1
 
 Timers, scoring, game history, host-controlled seating, answer themes or length
-limits, removing players mid-game.
+limits.

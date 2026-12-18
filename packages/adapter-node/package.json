@@ -7,6 +7,7 @@
     "dev": "ADMIN_ENABLED=true node --watch --env-file-if-exists=../../.env src/main.ts"
   },
   "dependencies": {
+    "@exquisite-fruit/bot-claude": "workspace:*",
     "@exquisite-fruit/protocol": "workspace:*",
     "@exquisite-fruit/room": "workspace:*",
     "@exquisite-fruit/store-mongo": "workspace:*",

@@ -1,4 +1,5 @@
 import {
+  actingHostId,
   guesserSeat,
   hasSubmitted,
   passSlots,
@@ -14,6 +15,7 @@ import {
 
 interface BaseView {
   you: string;
+  /** Whoever may use host controls right now (see actingHostId). */
   hostId: string;
   players: Player[];
 }
@@ -27,7 +29,8 @@ export interface WritingTask {
 
 export interface RevealedSheet {
   words: string[];
-  answer: string;
+  /** null while hidden: a bot reader's question is shown to everyone before the reveal. */
+  answer: string | null;
 }
 
 export type View = BaseView &
@@ -48,8 +51,10 @@ export type View = BaseView &
         readerId: string;
         guesserId: string;
         revealed: boolean;
-        /** Shown to the reader, and to everyone once revealed. */
+        /** Shown to the reader, and to everyone once revealed or when the reader is a bot. */
         sheet: RevealedSheet | null;
+        /** A bot guesser's guess. */
+        guess: string | null;
       }
     | { phase: "finished"; seating: string[] }
   );
@@ -58,11 +63,14 @@ function reveal(sheet: Sheet): RevealedSheet {
   return { words: [...sheet.words], answer: sheet.answer ?? "" };
 }
 
-/** What a single player is allowed to see. Never includes other hidden sheet content. */
-export function viewFor(state: RoomState, playerId: string): View {
+/**
+ * What a single player is allowed to see. Never includes other hidden sheet content.
+ * `online` lists connected players and decides who acts as host.
+ */
+export function viewFor(state: RoomState, playerId: string, online?: readonly string[]): View {
   const base: BaseView = {
     you: playerId,
-    hostId: state.hostId,
+    hostId: actingHostId(state, online),
     players: state.players.map((p) => ({ ...p })),
   };
   const game = state.game;
@@ -97,16 +105,21 @@ export function viewFor(state: RoomState, playerId: string): View {
 
     case "reading": {
       const rSeat = readerSeat(game);
-      const isReader = seat === rSeat;
-      const sheet = game.revealed || isReader ? reveal(game.sheets[sheetReadBy(game, rSeat)]!) : null;
+      const readerId = game.seating[rSeat]!;
+      const readerIsBot = state.players.some((p) => p.id === readerId && p.bot);
+      const full = reveal(game.sheets[sheetReadBy(game, rSeat)]!);
+      let sheet: RevealedSheet | null = null;
+      if (game.revealed || seat === rSeat) sheet = full;
+      else if (readerIsBot) sheet = { words: full.words, answer: null };
       return {
         ...base,
         phase: "reading",
         seating,
-        readerId: game.seating[rSeat]!,
+        readerId,
         guesserId: game.seating[guesserSeat(game)]!,
         revealed: game.revealed,
         sheet,
+        guess: game.guess ?? null,
       };
     }
 

@@ -2,5 +2,5 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "rootDir": "src", "outDir": "dist", "types": ["node"] },
   "include": ["src"],
-  "references": [{ "path": "../core" }, { "path": "../protocol" }, { "path": "../room" }, { "path": "../store-mongo" }, { "path": "../simulate" }]
+  "references": [{ "path": "../core" }, { "path": "../protocol" }, { "path": "../room" }, { "path": "../store-mongo" }, { "path": "../bot-claude" }, { "path": "../simulate" }]
 }

@@ -9,6 +9,7 @@ import {
   newRoomCode,
   parseRoomCode,
   type Archive,
+  type BotBrain,
   type Connections,
   type RoomStore,
 } from "@exquisite-fruit/room";
@@ -29,6 +30,8 @@ export interface ServerOptions {
   basePath?: string;
   /** Files served outside basePath, e.g. a page at "/". Ignored without a basePath. */
   rootDir?: string;
+  /** Plays for players replaced by bots; without it, replacing is disabled. */
+  bots?: BotBrain;
 }
 
 const MAX_CREATE_ATTEMPTS = 10;
@@ -98,6 +101,7 @@ export function createAppServer({
   adminEnabled = false,
   basePath = "/",
   rootDir,
+  bots,
 }: ServerOptions): AppServer {
   const base = basePath.replace(/\/+$/, "");
 
@@ -119,6 +123,7 @@ export function createAppServer({
         archive: backend.archive?.(code),
         connections,
         random: cryptoRandom,
+        bots,
       });
       entry = { room, connections };
       rooms.set(code, entry);

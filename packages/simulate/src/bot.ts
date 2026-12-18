@@ -99,7 +99,7 @@ export class Bot {
           this.revealed.set(view.readerId, {
             reader: nameOf(view.readerId),
             question: view.sheet.words.join(" "),
-            answer: view.sheet.answer,
+            answer: view.sheet.answer ?? "",
           });
         }
         if (view.readerId === view.you) {

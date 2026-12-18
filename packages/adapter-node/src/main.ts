@@ -1,4 +1,6 @@
 import { resolve } from "node:path";
+import { claudeBrain } from "@exquisite-fruit/bot-claude";
+import { randomBrain } from "@exquisite-fruit/room";
 import { MongoRooms } from "@exquisite-fruit/store-mongo";
 import { createAppServer } from "./server.ts";
 
@@ -9,6 +11,9 @@ if (!uri) {
 }
 const port = Number(process.env.PORT ?? 8787);
 const adminEnabled = process.env.ADMIN_ENABLED === "true";
+// BOTS=claude uses any Anthropic credential the SDK finds (e.g. `ant auth login`).
+const useClaude = process.env.BOTS === "claude" || (process.env.BOTS !== "random" && !!process.env.ANTHROPIC_API_KEY);
+const bots = useClaude ? claudeBrain() : randomBrain;
 
 const { client, rooms } = await MongoRooms.connect(uri);
 const app = createAppServer({
@@ -17,11 +22,13 @@ const app = createAppServer({
   adminEnabled,
   basePath: process.env.BASE_PATH,
   rootDir: resolve(import.meta.dirname, "../root"),
+  bots,
 });
 
 app.server.listen(port, () => {
   const path = process.env.BASE_PATH?.replace(/\/+$/, "") ?? "";
   console.log(`Listening on http://localhost:${port}${path}/${adminEnabled ? " (admin enabled)" : ""}`);
+  console.log(useClaude ? "Bots play with Claude" : "Bots write random words (set ANTHROPIC_API_KEY for Claude)");
 });
 
 function shutdown() {

@@ -6,6 +6,7 @@
     { "path": "packages/room" },
     { "path": "packages/simulate" },
     { "path": "packages/store-mongo" },
+    { "path": "packages/bot-claude" },
     { "path": "packages/adapter-node" },
     { "path": "packages/web" }
   ]
