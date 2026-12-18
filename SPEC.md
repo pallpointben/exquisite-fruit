@@ -110,9 +110,9 @@ history or stats features. There is no history UI in v1.
 **Single instance:** a room's open connections live in one server process, so
 the server must run as exactly one instance (`fly deploy --ha=false`).
 
-**Address:** the app is served at `stuff.pallpointben.com/exquisite-fruit/`
-(`BASE_PATH`); paths in this spec are relative to that. The domain's root shows
-a public-domain photo of apricots. Local development serves the app at `/`.
+**Address:** the app is served at the root of `exquisite-fruit.pallpointben.com`.
+The server and build also support serving under a path (`BASE_PATH`), unused in
+production.
 
 **Room codes:** 5 characters from A–Z and 2–9, excluding I and O. A code is
 claimed when the room is created (retrying on collision); connecting to an

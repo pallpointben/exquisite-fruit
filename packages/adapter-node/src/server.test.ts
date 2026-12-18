@@ -35,10 +35,9 @@ let backend: MemoryBackend;
 let app: AppServer;
 let base: string;
 let staticDir: string;
-let rootDir: string;
 
 async function start(options: Partial<ServerOptions> = {}) {
-  app = createAppServer({ backend, staticDir, rootDir, ...options });
+  app = createAppServer({ backend, staticDir, ...options });
   await new Promise<void>((resolve) => app.server.listen(0, "127.0.0.1", resolve));
   base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
 }
@@ -49,14 +48,11 @@ beforeEach(async () => {
   await mkdir(join(staticDir, "assets"));
   await writeFile(join(staticDir, "index.html"), "<p>home</p>");
   await writeFile(join(staticDir, "assets", "app.js"), "console.log(1)");
-  rootDir = await mkdtemp(join(tmpdir(), "ef-root-"));
-  await writeFile(join(rootDir, "index.html"), "<p>root</p>");
 });
 
 afterEach(async () => {
   await app?.close();
   await rm(staticDir, { recursive: true, force: true });
-  await rm(rootDir, { recursive: true, force: true });
 });
 
 function firstMessage(url: string): Promise<ServerMessage> {
@@ -147,11 +143,11 @@ describe("WebSocket", () => {
 describe("under a base path", () => {
   const path = "/exquisite-fruit";
 
-  it("serves the app under the path and the root directory outside it", async () => {
+  it("serves the app only under the path", async () => {
     await start({ basePath: path });
     expect(await (await fetch(`${base}${path}/`)).text()).toBe("<p>home</p>");
     expect((await fetch(`${base}${path}/assets/app.js`)).status).toBe(200);
-    expect(await (await fetch(`${base}/`)).text()).toBe("<p>root</p>");
+    expect((await fetch(`${base}/`)).status).toBe(404);
     expect((await fetch(`${base}/assets/app.js`)).status).toBe(404);
     expect((await fetch(`${base}/api/rooms`, { method: "POST" })).status).toBe(404);
     expect((await fetch(`${base}${path}-other/`)).status).toBe(404);

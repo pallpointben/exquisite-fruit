@@ -28,8 +28,6 @@ export interface ServerOptions {
   adminEnabled?: boolean;
   /** Path the app is served under, e.g. "/exquisite-fruit". Defaults to the site root. */
   basePath?: string;
-  /** Files served outside basePath, e.g. a page at "/". Ignored without a basePath. */
-  rootDir?: string;
   /** Plays for players replaced by bots; without it, replacing is disabled. */
   bots?: BotBrain;
 }
@@ -45,7 +43,6 @@ const CONTENT_TYPES: Record<string, string> = {
   ".map": "application/json",
   ".svg": "image/svg+xml",
   ".png": "image/png",
-  ".jpg": "image/jpeg",
   ".ico": "image/x-icon",
   ".txt": "text/plain; charset=utf-8",
   ".woff2": "font/woff2",
@@ -100,7 +97,6 @@ export function createAppServer({
   staticDir,
   adminEnabled = false,
   basePath = "/",
-  rootDir,
   bots,
 }: ServerOptions): AppServer {
   const base = basePath.replace(/\/+$/, "");
@@ -146,11 +142,7 @@ export function createAppServer({
     }
 
     const path = appPath(url.pathname);
-    if (path === null) {
-      const isRead = req.method === "GET" || req.method === "HEAD";
-      if (rootDir && isRead && (await serveFile(rootDir, rootFile(url.pathname), req, res))) return;
-      return text(res, 404, "Not found");
-    }
+    if (path === null) return text(res, 404, "Not found");
 
     if (path === "/api/rooms" && req.method === "POST") {
       for (let attempt = 0; attempt < MAX_CREATE_ATTEMPTS; attempt++) {

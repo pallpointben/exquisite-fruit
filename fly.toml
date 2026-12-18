@@ -4,13 +4,6 @@ app = "exquisite-fruit"
 # Same area as the Atlas cluster (AWS us-east-1).
 primary_region = "iad"
 
-# Served at stuff.pallpointben.com/exquisite-fruit/; the build and server both need the path.
-[build.args]
-  BASE_PATH = "/exquisite-fruit"
-
-[env]
-  BASE_PATH = "/exquisite-fruit"
-
 [http_service]
   internal_port = 8080
   force_https = true

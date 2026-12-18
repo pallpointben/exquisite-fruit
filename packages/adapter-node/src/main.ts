@@ -21,7 +21,6 @@ const app = createAppServer({
   staticDir: resolve(import.meta.dirname, "../../web/dist"),
   adminEnabled,
   basePath: process.env.BASE_PATH,
-  rootDir: resolve(import.meta.dirname, "../root"),
   bots,
 });
 
