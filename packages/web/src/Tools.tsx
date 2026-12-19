@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { MIN_PLAYERS, QUESTION_STARTERS } from "@exquisite-fruit/core";
 import { isMuted, setMuted } from "./sound.ts";
+import { SheetDemo, TableDemo } from "./Demo.tsx";
 
 function Icon({ children }: { children: ReactNode }) {
   return (
@@ -130,11 +131,15 @@ function HowToPlay() {
           {QUESTION_STARTERS.slice(0, -1).join(", ")} or {QUESTION_STARTERS.at(-1)}, one word per box.
         </li>
         <li>After seven passes every question is finished, 14 words long, and nobody has seen a whole one.</li>
+      </ol>
+      <SheetDemo />
+      <ol start={4}>
         <li>
           Taking turns, each player reads one finished question aloud. The player on their left, who has never seen that
           sheet, guesses the answer. Then the reader reveals the sheet to everyone.
         </li>
       </ol>
+      <TableDemo />
     </div>
   );
 }

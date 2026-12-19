@@ -205,10 +205,10 @@ ol.signup input { flex: 1; min-width: 0; border: 0; background: transparent; out
 /* the table, seen from above */
 .seating { position: relative; height: 400px; margin: 8px -6px 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
 .seating-in { position: relative; }
-/* look back: every finished sheet, small, in a scrolling grid */
-.lookback { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 14px 12px; --row: 34px; --ppad: 8px; }
+/* look back: every finished sheet, one per row, in a scrolling list */
+.lookback { display: grid; gap: 22px; --row: 48px; --ppad: 10px; }
 .lookback figure { margin: 0; min-width: 0; }
-.lookback figcaption { font-size: 12px; color: var(--print-soft); margin: 0 2px 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lookback figcaption { font-size: 14px; color: var(--print-soft); margin: 0 2px 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pilebtn { position: absolute; transform: translate(-50%, -50%); border: 0; padding: 0; background: transparent; border-radius: 40%; cursor: pointer; }
 .overview > .seating { height: clamp(260px, calc(var(--vh, 100dvh) - 400px), 430px); margin: 6px -16px 0; flex-shrink: 0; }
 .tabletop { position: absolute; border-radius: 50%; background-color: #d9c3a0; background-image: var(--wood-grain);
@@ -258,3 +258,7 @@ ol.signup input { flex: 1; min-width: 0; border: 0; background: transparent; out
 .modal .prose a { color: inherit; }
 .modal .prose h3 { font-size: 14px; margin: 16px 0 4px; }
 .modal .prose ul, .modal .prose ol { padding-left: 20px; }
+.modal .demo { margin: 10px 0 14px; }
+.modal .demo .found { --fh: 320px; margin: 0; }
+.modal .demo figcaption { text-align: center; font-size: 13px; color: #cbbfae; margin-top: 4px; }
+.modal .demo .seating { height: 340px; }

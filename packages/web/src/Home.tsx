@@ -2,15 +2,9 @@ import { Tools } from "./Tools.tsx";
 import { useEffect, useState, type FormEvent } from "react";
 import { apiUrl } from "./api.ts";
 import { activeRooms } from "./useRoom.ts";
-import { Grid, type Cell } from "./Paper.tsx";
+import { Grid } from "./Paper.tsx";
 import { handClasses } from "./hands.ts";
-
-const EXAMPLE: [string, number][] = [
-  ["What", 0], ["soft", 0], ["fruit", 0], ["with", 2], ["fuzzy", 2], ["fruit", 1], ["grown", 1],
-  ["in", 3], ["pie", 3], ["or", 4], ["glazes", 4], ["or", 6], ["brandy", 6], ["fruit?", 5],
-];
-
-const word = (text: string, hand: number): Cell => ({ content: <span className={`h ${handClasses(hand)}`}>{text}</span> });
+import { EXAMPLE, EXAMPLE_ANSWER, word } from "./Demo.tsx";
 
 export function Home({ onEnter, onStart }: { onEnter: (code: string) => void; onStart: () => void }) {
   const [code, setCode] = useState("");
@@ -59,7 +53,7 @@ export function Home({ onEnter, onStart }: { onEnter: (code: string) => void; on
         read it out to someone who never saw it.
       </p>
       <div className="found" aria-hidden="true">
-        <Grid cells={EXAMPLE.map(([text, hand]) => word(text, hand))} answer={word("Apricot", 5)} />
+        <Grid cells={EXAMPLE.map(([text, hand]) => word(text, hand))} answer={word(...EXAMPLE_ANSWER)} />
       </div>
       <div className="spacer" />
       <div className="below">
