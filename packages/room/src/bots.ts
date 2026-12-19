@@ -9,6 +9,7 @@ import {
   type Action,
   type RoomState,
 } from "@exquisite-fruit/core";
+import { ANSWERS } from "./answers.ts";
 
 export interface WordsTask {
   answer: string;
@@ -76,13 +77,12 @@ export function nextBotMove(state: RoomState, botId: string): BotMove | null {
 
 const WORDS = ["what", "fruit", "soft", "with", "fuzzy", "grown", "in", "pie", "or", "brandy",
   "which", "small", "round", "tree", "sweet", "orange", "found", "near", "the", "a"];
-const ANSWERS = ["Apricot", "Banana", "Lighthouse", "Jazz", "Penguin", "Velcro", "Saturn", "Kazoo"];
 
 function pick(items: readonly string[]): string {
   return items[Math.floor(Math.random() * items.length)]!;
 }
 
-/** Writes random words. Used when no AI model is configured, and as its fallback. */
+/** Answers from the bank and writes random words. Used when no AI model is configured, and as its fallback. */
 export const randomBrain: BotBrain = {
   answer: async () => pick(ANSWERS),
   words: async ({ start, count, final }) =>

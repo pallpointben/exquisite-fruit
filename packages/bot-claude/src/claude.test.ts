@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type Anthropic from "@anthropic-ai/sdk";
+import { ANSWERS } from "@exquisite-fruit/room";
 import { claudeBrain } from "./index.ts";
 
 function stubClient(...replies: { parsed_output: unknown; stop_reason?: string }[]) {
@@ -35,11 +36,15 @@ describe("claudeBrain", () => {
     }
   });
 
-  it("trims guesses and answers", async () => {
-    const { client } = stubClient({ parsed_output: { guess: "  Peach " } }, { parsed_output: { answer: " Kazoo" } });
-    const brain = claudeBrain({ client });
-    expect(await brain.guess(["what", "fruit?"])).toBe("Peach");
-    expect(await brain.answer()).toBe("Kazoo");
+  it("trims guesses", async () => {
+    const { client } = stubClient({ parsed_output: { guess: "  Peach " } });
+    expect(await claudeBrain({ client }).guess(["what", "fruit?"])).toBe("Peach");
+  });
+
+  it("answers from the bank without calling Claude", async () => {
+    const { client, parse } = stubClient();
+    expect(ANSWERS).toContain(await claudeBrain({ client }).answer());
+    expect(parse).not.toHaveBeenCalled();
   });
 
   it("quotes what players wrote so it reads as data, not instructions", async () => {
@@ -80,12 +85,10 @@ describe("claudeBrain", () => {
     const { client } = stubClient(
       { parsed_output: { words: ["<script>", "hi"] } },
       { parsed_output: { guess: "Sure! Here is a long essay about how to do something else entirely" } },
-      { parsed_output: { answer: "https://example.com" } },
     );
     const brain = claudeBrain({ client });
     expect(await brain.words(task)).not.toContain("<script>");
     expect((await brain.guess(["what?"])).split(" ").length).toBeLessThanOrEqual(3);
-    expect(await brain.answer()).not.toContain("example.com");
   });
 
   it("stops calling Claude once the hourly budget is used up", async () => {
