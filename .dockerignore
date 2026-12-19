@@ -3,7 +3,7 @@
 **/dist-types
 **/*.tsbuildinfo
 **/.wrangler
-.env
+.env*
 .git
 .claude
 .playwright-mcp
