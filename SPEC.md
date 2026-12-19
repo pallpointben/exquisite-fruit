@@ -117,7 +117,9 @@ Each player is the last writer on exactly one sheet.
 - Bots only play the game they were added to; they are removed when the next
   game starts.
 - A bot takes over the player's seat and sheets. Its answer is drawn at random
-  from a bank of well-known things built from Wikidata (CC0). Its words and
+  from a bank of about 1,600 well-known things: Wikidata (CC0) labels kept only
+  if they're common in recent Google Books or widely read on Wikipedia, plus
+  everyday animals. Its words and
   guesses come from an AI model (Claude Haiku), falling back to random words
   if the model is unavailable. Bots start questions with What or Which.
 - Abuse limits on the model: the API key stays on the server. What players
