@@ -34,7 +34,6 @@ function finishedState(): RoomState {
       phase: "finished",
       seating: ids,
       sheets: ids.map((id) => ({ answer: `answer-${id}`, words: Array.from({ length: 14 }, (_, c) => `w${c}`) })),
-      pass: 7,
       firstReaderSeat: 0,
       readerTurn: 9,
       revealed: false,

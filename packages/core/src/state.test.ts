@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   apply,
   createRoom,
+  nextHand,
   passSlots,
   QUESTION_WORDS,
   writerSeat,
@@ -38,16 +39,22 @@ function wordsFor(playerId: string, pass: number): string[] {
   return Array.from({ length: passSlots(pass).count }, (_, k) => `${playerId}.${pass}.${k}`);
 }
 
-function playThroughWriting(state: RoomState, seating: string[]): RoomState {
-  for (const id of seating) {
-    state = ok(state, { type: "submitAnswer", playerId: id, answer: `answer-${id}` });
-  }
+/** Writes every pass in lockstep, then the host (p0) starts reading. */
+function writePasses(state: RoomState, seating: string[]): RoomState {
   for (let pass = 1; pass <= WRITERS; pass++) {
     for (const id of seating) {
       state = ok(state, { type: "submitWords", playerId: id, words: wordsFor(id, pass) });
     }
   }
-  return state;
+  expect(state.game?.phase).toBe("ready");
+  return ok(state, { type: "startReading", playerId: "p0" });
+}
+
+function playThroughWriting(state: RoomState, seating: string[]): RoomState {
+  for (const id of seating) {
+    state = ok(state, { type: "submitAnswer", playerId: id, answer: `answer-${id}` });
+  }
+  return writePasses(state, seating);
 }
 
 describe("passSlots", () => {
@@ -88,7 +95,7 @@ describe("lobby", () => {
     expect(err(state, { type: "start", playerId: "p1", seating: ids })).toMatch(/host/);
     expect(err(state, { type: "start", playerId: "p0", seating: ids.slice(1) })).toMatch(/Seating/);
     expect(err(state, { type: "start", playerId: "p0", seating: [...ids.slice(1), "p1"] })).toMatch(/Seating/);
-    expect(ok(state, { type: "start", playerId: "p0", seating: ids }).game?.phase).toBe("answering");
+    expect(ok(state, { type: "start", playerId: "p0", seating: ids }).game?.phase).toBe("writing");
   });
 
   it("does not allow joining or leaving mid-game", () => {
@@ -99,18 +106,107 @@ describe("lobby", () => {
   });
 });
 
+describe("hands", () => {
+  it("gives each person a handwriting that stays put when others leave", () => {
+    let { state } = lobby(3);
+    expect(state.players.map((p) => p.hand)).toEqual([0, 1, 2]);
+    state = ok(state, { type: "leave", playerId: "p1" });
+    expect(state.players.map((p) => p.hand)).toEqual([0, 2]);
+    state = ok(state, { type: "join", player: { id: "p9", name: "Late" } });
+    expect(state.players.map((p) => p.hand)).toEqual([0, 2, 1]);
+    expect(nextHand(lobby(30).state.players)).toBe(30);
+    expect(nextHand(lobby(30).state.players, true)).toBe(0);
+  });
+});
+
 describe("writing", () => {
-  it("waits for every answer before the first pass", () => {
+  it("lets each seat write as soon as the previous seat passes it a sheet", () => {
     const { state, ids } = lobby(9);
     let s = ok(state, { type: "start", playerId: "p0", seating: ids });
-    for (const id of ids.slice(0, -1)) {
-      s = ok(s, { type: "submitAnswer", playerId: id, answer: "Apricot" });
+    const view = (id: string) => {
+      const v = viewFor(s, id);
+      if (v.phase !== "writing") throw new Error("expected writing");
+      return v;
+    };
+    expect(view("p1").task).toEqual({
+      step: 0, answer: null, answerBy: null, visibleWord: null, visibleWordBy: null, wordCount: 0,
+    });
+    expect(err(s, { type: "submitWords", playerId: "p1", words: ["a", "b", "c"] })).toMatch(/No sheet/);
+
+    s = ok(s, { type: "submitAnswer", playerId: "p1", answer: "Apricot" });
+    expect(err(s, { type: "submitAnswer", playerId: "p1", answer: "Again" })).toMatch(/Already/);
+    // p1 waits for p0's sheet; p2 has p1's sheet waiting under their own blank one.
+    expect(view("p1")).toMatchObject({ task: null, finished: false });
+    expect(view("p1").table[2]).toEqual({ writing: true, pile: 1, finished: false });
+
+    s = ok(s, { type: "submitAnswer", playerId: "p2", answer: "Plum" });
+    // No one starts a question until every answer is written.
+    expect(view("p2")).toMatchObject({ task: null, finished: false });
+    expect(err(s, { type: "submitWords", playerId: "p2", words: ["a", "b", "c"] })).toMatch(/No sheet/);
+    for (const id of ["p0", "p3", "p4", "p5", "p6", "p7"]) s = ok(s, { type: "submitAnswer", playerId: id, answer: "Kiwi" });
+    expect(view("p2").task).toBeNull();
+    s = ok(s, { type: "submitAnswer", playerId: "p8", answer: "Lime" });
+    expect(view("p2").task).toMatchObject({ step: 1, answer: "Apricot", answerBy: "p1", wordCount: 3 });
+    s = ok(s, { type: "submitWords", playerId: "p2", words: ["What", "soft", "fruit"] });
+    // p3 is writing on p2's sheet with p1's sheet waiting at pass 2.
+    expect(view("p3").table[3]).toEqual({ writing: true, pile: 1, finished: false });
+    expect(view("p3").task).toMatchObject({ step: 1, answer: "Plum", answerBy: "p2" });
+    s = ok(s, { type: "submitWords", playerId: "p3", words: ["a", "b", "c"] });
+    expect(view("p3").task).toMatchObject({
+      step: 2, answer: "Apricot", visibleWord: "fruit", visibleWordBy: "p2", wordCount: 2,
+    });
+    expect(s.game?.phase).toBe("writing");
+  });
+
+  it("capitalises the question and ends it with one question mark", () => {
+    const { state, ids } = lobby(9);
+    let s = ok(state, { type: "start", playerId: "p0", seating: ids });
+    for (const id of ids) s = ok(s, { type: "submitAnswer", playerId: id, answer: "Kiwi" });
+    for (let pass = 1; pass <= WRITERS; pass++) {
+      for (const id of ids) {
+        const words = pass === 1 ? ["what", "is", "a"] : pass === WRITERS ? ["fruit??"] : ["x", "y"];
+        s = ok(s, { type: "submitWords", playerId: id, words });
+      }
     }
-    expect(s.game?.phase).toBe("answering");
-    expect(viewFor(s, "p0")).toMatchObject({ phase: "answering", submitted: true, waitingOn: ["p8"] });
-    expect(err(s, { type: "submitAnswer", playerId: "p0", answer: "Again" })).toMatch(/Already/);
-    s = ok(s, { type: "submitAnswer", playerId: "p8", answer: "Apricot" });
-    expect(s.game).toMatchObject({ phase: "writing", pass: 1 });
+    expect(s.game!.sheets[0]!.words[0]).toBe("What");
+    expect(s.game!.sheets[0]!.words.at(-1)).toBe("fruit?");
+  });
+
+  it("limits how long answers and words can be", () => {
+    const { state, ids } = lobby(9);
+    let s = ok(state, { type: "start", playerId: "p0", seating: ids });
+    expect(err(s, { type: "submitAnswer", playerId: "p0", answer: "x".repeat(61) })).toMatch(/at most 60/);
+    for (const id of ids) s = ok(s, { type: "submitAnswer", playerId: id, answer: "Kiwi" });
+    expect(err(s, { type: "submitWords", playerId: "p1", words: ["a", "b", "x".repeat(31)] })).toMatch(/at most 30/);
+  });
+
+  it("rejects a last word that is only a question mark", () => {
+    const { state, ids } = lobby(9);
+    let s = ok(state, { type: "start", playerId: "p0", seating: ids });
+    for (const id of ids) s = ok(s, { type: "submitAnswer", playerId: id, answer: "Kiwi" });
+    for (let pass = 1; pass < WRITERS; pass++) {
+      for (const id of ids) s = ok(s, { type: "submitWords", playerId: id, words: wordsFor(id, pass) });
+    }
+    expect(err(s, { type: "submitWords", playerId: "p0", words: ["?"] })).toMatch(/one word/);
+  });
+
+  it("waits in the ready phase until the host starts reading", () => {
+    const { state, ids } = lobby(9);
+    const seating = ["p3", "p4", "p5", "p6", "p7", "p8", "p0", "p1", "p2"];
+    let s = ok(state, { type: "start", playerId: "p0", seating });
+    for (const id of seating) s = ok(s, { type: "submitAnswer", playerId: id, answer: `answer-${id}` });
+    for (let pass = 1; pass <= WRITERS; pass++) {
+      for (const id of seating) s = ok(s, { type: "submitWords", playerId: id, words: wordsFor(id, pass) });
+    }
+    expect(s.game?.phase).toBe("ready");
+    expect(viewFor(s, "p5")).toMatchObject({ phase: "ready", firstReaderId: "p0" });
+    expect(err(s, { type: "reveal", playerId: "p0" })).toMatch(/Not reading/);
+    expect(err(s, { type: "startReading", playerId: "p5" })).toMatch(/host/);
+    const online = ids.filter((id) => id !== "p0");
+    expect(viewFor(s, "p5", online)).toMatchObject({ firstReaderId: "p1" });
+    const started = ok(s, { type: "startReading", playerId: "p1" }, online);
+    expect(viewFor(started, "p5", online)).toMatchObject({ phase: "reading", readerId: "p1", firstReaderId: "p1", turn: 0 });
+    expect(started.hostId).toBe("p1");
   });
 
   it("validates word count and one word per cell", () => {
@@ -138,22 +234,27 @@ describe("writing", () => {
         const view = viewFor(s, id);
         if (view.phase !== "writing") throw new Error("expected writing");
         expect(view.task).toEqual({
+          step: pass,
           answer: `answer-${author}`,
+          answerBy: author,
           visibleWord: pass === 1 ? null : wordsFor(previousWriter, pass - 1).at(-1),
+          visibleWordBy: pass === 1 ? null : previousWriter,
           wordCount: passSlots(pass).count,
         });
         s = ok(s, { type: "submitWords", playerId: id, words: wordsFor(id, pass) });
       }
     }
-    expect(s.game?.phase).toBe("reading");
+    expect(s.game?.phase).toBe("ready");
 
     const sheet = s.game!.sheets[0]!;
     const expected = Array.from({ length: WRITERS }, (_, i) => wordsFor(ids[i + 1]!, i + 1)).flat();
+    expected[0] = expected[0]!.replace(/^p/, "P");
+    expected[QUESTION_WORDS - 1] += "?";
     expect(sheet.words).toEqual(expected);
 
     for (let cell = 0; cell < QUESTION_WORDS; cell++) {
       const writer = ids[writerSeat(s.game!, 0, cell)]!;
-      expect(sheet.words[cell]!.startsWith(`${writer}.`)).toBe(true);
+      expect(sheet.words[cell]!.toLowerCase().startsWith(`${writer}.`)).toBe(true);
     }
   });
 });
@@ -189,7 +290,9 @@ describe("reading", () => {
     // p0 sits at seat 6 and wrote the final word on the sheet started 7 seats earlier (seat 8, p2).
     expect(readerView.sheet).toMatchObject({ answer: "answer-p2" });
     expect(readerView.sheet?.words).toHaveLength(QUESTION_WORDS);
-    expect(readerView.sheet?.words.at(-1)).toBe("p0.7.0");
+    expect(readerView.sheet?.words.at(-1)).toBe("p0.7.0?");
+    expect(readerView.sheet?.writers).toEqual(["p3", "p3", "p3", "p4", "p4", "p5", "p5", "p6", "p6", "p7", "p7", "p8", "p8", "p0"]);
+    expect(readerView.sheet?.answerBy).toBe("p2");
 
     for (const id of ids.filter((id) => id !== "p0")) {
       expect(viewFor(s, id)).toMatchObject({ phase: "reading", sheet: null });
@@ -211,12 +314,16 @@ describe("reading", () => {
       s = ok(s, { type: "reveal", playerId: id });
       s = ok(s, { type: "next", playerId: id });
     }
-    expect(viewFor(s, "p4")).toMatchObject({ phase: "finished" });
+    const finished = viewFor(s, "p4");
+    if (finished.phase !== "finished") throw new Error("expected finished");
+    // Sheets come in reading order: each one's last writer read it, starting with the host.
+    expect(finished.sheets.map((sheet) => sheet.writers.at(-1))).toEqual(ids);
+    expect(finished.sheets.every((sheet) => sheet.words.length === QUESTION_WORDS && sheet.answer)).toBe(true);
 
     s = ok(s, { type: "join", player: { id: "p9", name: "Player 9" } });
     const seating = [...ids, "p9"].reverse();
     s = ok(s, { type: "start", playerId: "p0", seating });
-    expect(s.game).toMatchObject({ phase: "answering", seating, pass: 0, readerTurn: 0 });
+    expect(s.game).toMatchObject({ phase: "writing", seating, readerTurn: 0 });
     expect(s.game?.sheets.every((sh) => sh.answer === null && sh.words.length === 0)).toBe(true);
   });
 });
@@ -273,11 +380,10 @@ describe("bots", () => {
 
   it("shows a bot reader's question to everyone and lets the host run the turn", () => {
     let { s, ids, allBut } = midGame();
-    for (let pass = 1; pass <= WRITERS; pass++) {
-      for (const id of ids) s = ok(s, { type: "submitWords", playerId: id, words: wordsFor(id, pass) });
-    }
+    s = writePasses(s, ids);
     s = ok(s, { type: "replaceWithBot", playerId: "p1", targetId: "p0" }, allBut("p0"));
     const online = allBut("p0");
+    expect(s.players.find((p) => p.id === "p0")).toMatchObject({ bot: true, hand: 0 });
 
     // p0 reads first (the original host) and is now a bot; p1 holds host controls.
     const view = viewFor(s, "p5", online);
@@ -295,9 +401,7 @@ describe("bots", () => {
 
   it("accepts one guess from a bot guesser per turn", () => {
     let { s, ids, allBut } = midGame();
-    for (let pass = 1; pass <= WRITERS; pass++) {
-      for (const id of ids) s = ok(s, { type: "submitWords", playerId: id, words: wordsFor(id, pass) });
-    }
+    s = writePasses(s, ids);
     expect(err(s, { type: "guess", playerId: "p1", guess: "x" })).toMatch(/bot guesser/);
     s = ok(s, { type: "replaceWithBot", playerId: "p0", targetId: "p1" }, allBut("p1"));
     expect(err(s, { type: "guess", playerId: "p2", guess: "x" })).toMatch(/bot guesser/);
@@ -311,9 +415,7 @@ describe("bots", () => {
 
   it("drops bots when the next game starts and frees their names", () => {
     let { s, ids, allBut } = midGame();
-    for (let pass = 1; pass <= WRITERS; pass++) {
-      for (const id of ids) s = ok(s, { type: "submitWords", playerId: id, words: wordsFor(id, pass) });
-    }
+    s = writePasses(s, ids);
     s = ok(s, { type: "replaceWithBot", playerId: "p0", targetId: "p4" }, allBut("p4"));
     for (const id of ids) {
       const actor = id === "p4" ? "p0" : id;
@@ -357,9 +459,7 @@ describe("filling with bots", () => {
     const seating = [...ids, ...bots.map((b) => b.id)];
     let s = ok(state, { type: "start", playerId: "p0", seating, bots });
     for (const id of seating) s = ok(s, { type: "submitAnswer", playerId: id, answer: "a" });
-    for (let pass = 1; pass <= WRITERS; pass++) {
-      for (const id of seating) s = ok(s, { type: "submitWords", playerId: id, words: wordsFor(id, pass) });
-    }
+    s = writePasses(s, seating);
     for (const id of seating) {
       const actor = id.startsWith("b") ? "p0" : id;
       s = ok(s, { type: "reveal", playerId: actor });
@@ -369,5 +469,6 @@ describe("filling with bots", () => {
     const again = [...bots].reverse().map((b) => ({ ...b, id: `${b.id}x` }));
     s = ok(s, { type: "start", playerId: "p0", seating: [...ids, ...again.map((b) => b.id)], bots: again });
     expect(s.players.filter((p) => p.bot).map((p) => p.id)).toEqual(again.map((b) => b.id));
+    expect(s.players.filter((p) => p.bot).map((p) => p.hand)).toEqual(again.map((_, i) => i));
   });
 });

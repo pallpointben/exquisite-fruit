@@ -21,8 +21,18 @@ answer row at the bottom. One word per cell (14 question words total).
 
 ## Room
 
-- A host creates a room and shares its code. Players join by entering the code
-  on the home page, then a display name; no accounts.
+- A host starts a room by entering their name; the room and its code are
+  created only when they click Join. They share the code. Players join by
+  entering the code on the home page, then a display name; no accounts.
+- Each person gets a handwriting when they join, the lowest-numbered one no one
+  else in the room is using, and keeps it for as long as they stay. A
+  handwriting is a font paired with a pen (12 × 8 = 96 distinct before any
+  repeat); neighbouring numbers differ in both. The name form already shows the
+  handwriting they will get. Bots are numbered separately and type, in a
+  typeface paired with a ribbon ink.
+- Games are often 20–25 people and may be bigger. The sign-up sheet scrolls
+  inside the notepad, and the table view stretches from a round table into a
+  stadium shape that scrolls once seats get crowded.
 - A link of the form `/?room=CODE` opens the name form for that room if it
   exists; the code is ignored otherwise. Visiting the link does not join the
   room — the player still enters a name and clicks Join. The code is removed
@@ -34,23 +44,34 @@ answer row at the bottom. One word per cell (14 question words total).
   is shown to everyone. Seating is a distinct step so host-controlled seating
   can be added later.
 
-## Writing phase (all sheets in parallel)
+## Writing phase (all sheets in parallel, passed asynchronously)
 
 1. **Answer:** every player writes an answer (free text) on their own sheet,
    giving N sheets.
-2. **7 passes:** each pass moves every sheet one seat clockwise. The holder sees
+2. **7 passes:** each pass moves a sheet one seat clockwise. The holder sees
    only the answer and the most recently written word, then writes:
    - Pass 1: 3 words — row 1 (both cells) and the left cell of row 2.
    - Passes 2–6: 2 words — the right cell of the current row and the left cell
      of the next row.
    - Pass 7: 1 word — the right cell of row 7.
-3. A pass completes only when every player has submitted.
+
+   Each cell holds one word: spaces cannot be typed. The first word of the
+   question always starts with a capital letter, and the last word always
+   ends with a single question mark, which is already written on the sheet.
+3. Passing is asynchronous: a sheet goes to the next player as soon as it is
+   written on, and waits face down in a pile until they get to it. Each player
+   writes their own answer first, then works through sheets in the order they
+   were passed. One exception: no one writes the first words of any question
+   until every answer has been written. Everyone can see how many sheets are waiting between each pair
+   of players.
+4. When every sheet is complete, the game waits on a "writing done" screen
+   showing who will read each sheet, until the host taps **Start reading**.
 
 ## Reading phase (one reader at a time, clockwise)
 
 Each player is the last writer on exactly one sheet.
 
-1. The host reads first. The current reader sees their full question on screen
+1. Whoever tapped Start reading (the host) reads first. The current reader sees their full question on screen
    and reads it aloud on the call.
 2. The player seated clockwise of the reader (who has never seen that sheet)
    guesses aloud.
@@ -61,17 +82,24 @@ Each player is the last writer on exactly one sheet.
 
 ## After the game
 
+- The game-over screen shows the table with every read sheet in the middle.
+  Tapping the pile shows every sheet unfolded, small enough that several fit
+  on screen, in reading order and scrolling for the rest. Each word is
+  labelled with who wrote it. They stay available until a new game starts.
 - **Play again** starts a new game with the same room and players, with a fresh
   seating shuffle.
 - Past games are not kept.
 
 ## Disconnects
 
-- Each player gets a session token stored in the browser, along with their
-  current room code. Refreshing or reopening the site restores their seat and
-  current view. Leaving the room clears both.
+- Each player gets a session token per room, stored in the browser. Loading
+  the site always opens the home screen, which offers a rejoin button for each
+  room where the browser's token still belongs to a player and the game is not
+  over. Rejoining restores their seat and current view. Leaving the room clears
+  the token.
 - Disconnected players are shown as offline to everyone. The game waits for
-  them where their input is needed (a writing pass, or their reading turn).
+  them where their input is needed (sheets pile up for them while writing, or
+  their reading turn).
 - While the host is offline, host controls pass to the next online player
   clockwise. That player becomes the host for good the first time they use a
   host control; if the host returns first, they keep the role.
@@ -89,6 +117,12 @@ Each player is the last writer on exactly one sheet.
 - A bot takes over the player's seat and sheets: it writes their answer and
   words, played by an AI model (Claude Haiku), and writes random words if the
   model is unavailable.
+- Abuse limits on the model: the API key stays on the server. What players
+  wrote reaches the model only as quoted data, and capped in length (answers 60
+  characters, words 30). Only replies of plain words are used; anything else
+  falls back to random words. The server makes at most 600 model calls an hour
+  across all rooms (about 8 full bot games), then plays with random words. Each
+  client can create at most 20 rooms per 10 minutes.
 - When a bot is the reader, its question is shown to everyone (the answer stays
   hidden until revealed) and the host clicks Reveal and Next for it.
 - When a bot is the guesser, its guess is shown to everyone before the reveal.
@@ -144,11 +178,37 @@ through a full game.
 
 ## Visual design
 
-All visual design and style choices belong to the project owner. v1 is
-deliberately barebones: unstyled semantic HTML (forms, buttons, lists, a plain
-table for the sheet), no CSS, no animation, no imagery, no UI libraries.
+All visual design and style choices belong to the project owner. The approved
+design is `design/mockup.html`: a round wooden table in a dim room, with only
+the game sheet drawn as paper (the 7 × 2 grid plus answer row, folded and
+creased), per-player handwriting fonts and pens (bots type), face-down
+piles of waiting sheets beside your sheet, a spiral notepad lobby, and a table
+view of chairs around the table. The game's styles live in
+`packages/web/src/game.css` and load only on the game page.
+Fonts are bundled with the game (`packages/web/src/fonts/`, Latin and Latin
+Extended only, with each font's OFL or Apache licence); nothing loads from a
+third-party font service.
 
-## Out of scope for v1
+## Sound
 
-Timers, scoring, game history, host-controlled seating, answer themes or length
-limits.
+Each client derives sounds from consecutive state updates (`soundEvents` in
+`packages/web/src/sound.ts`), so there are no sound messages in the protocol.
+The first update after connecting is a silent baseline. One sound plays at a
+time; master volume is 20%. Sound is on by default, off by default under
+`prefers-reduced-motion`, and toggled with the Sound on/off button in every
+in-room header (remembered per browser). Audio unlocks on the first tap or key.
+
+| Moment | Sound |
+|---|---|
+| Someone signs the lobby sheet | writing (at most once a second) |
+| A sheet lands on your pile, or arrives while you wait | paper dropped |
+| You hand your sheet on | writing |
+| Everyone has finished writing | pencils set down on the table |
+| The next reader unfolds a sheet (including the first) | slow unfold |
+| Reveal to everyone | sheet flipped round to face the table |
+| Every sheet has been read; a new game starts | papers shuffled together |
+| Someone has been offline for 5 s (cancelled if they return) | heavy door closing |
+
+Clips are short public-domain recordings (Wikimedia Commons public domain or
+Freesound CC0), several takes per sound where available, picked at random.
+Sources and edits are listed in `packages/web/public/sfx/LICENSES.md`.

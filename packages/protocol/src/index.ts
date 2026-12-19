@@ -10,6 +10,8 @@ export type ClientMessage =
   | { type: "submitWords"; words: string[] }
   | { type: "reveal" }
   | { type: "next" }
+  /** Host only: once every sheet is complete, begins reading with the host reading first. */
+  | { type: "startReading" }
   /** Host only: permanently replaces an offline player with a bot for the rest of the game. */
   | { type: "replaceWithBot"; playerId: string };
 
@@ -59,6 +61,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case "leave":
     case "reveal":
     case "next":
+    case "startReading":
       return { type: m.type };
     default:
       return null;

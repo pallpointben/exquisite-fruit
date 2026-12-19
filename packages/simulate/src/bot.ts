@@ -85,14 +85,16 @@ export class Bot {
           this.once("start", { type: "start" });
         }
         return false;
-      case "answering":
-        if (!view.submitted) this.once("answer", { type: "submitAnswer", answer: pick(ANSWERS) });
-        return false;
       case "writing":
-        if (view.task) {
+        if (view.task?.step === 0) {
+          this.once("answer", { type: "submitAnswer", answer: pick(ANSWERS) });
+        } else if (view.task) {
           const words = Array.from({ length: view.task.wordCount }, () => pick(WORDS));
-          this.once(`pass${view.pass}`, { type: "submitWords", words });
+          this.once(`pass${view.task.step}`, { type: "submitWords", words });
         }
+        return false;
+      case "ready":
+        if (view.hostId === view.you) this.once("startReading", { type: "startReading" });
         return false;
       case "reading":
         if (view.revealed && view.sheet) {

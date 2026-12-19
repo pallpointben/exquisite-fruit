@@ -93,11 +93,11 @@ function Progress({ state, players }: { state: RoomState; players: PlayerInfo[] 
   const game = state.game;
   let index = 0;
   let detail: string | null = null;
-  if (game?.phase === "answering" || game?.phase === "writing") {
+  if (game?.phase === "writing") {
     const waiting = players.filter((p) => p.status === "waiting").map((p) => p.name);
     detail = waiting.length ? `Waiting on ${waiting.join(", ")}` : null;
   } else if (game?.phase === "reading") {
-    const step = groups[3]!.steps[game.readerTurn]!;
+    const step = groups[4]!.steps[game.readerTurn]!;
     detail = `${step.title} · ${game.revealed ? "revealed" : "not yet revealed"}`;
   } else if (!game) {
     detail = `${state.players.length} of ${MIN_PLAYERS} players needed`;

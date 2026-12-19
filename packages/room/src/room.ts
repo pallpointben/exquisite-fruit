@@ -1,4 +1,4 @@
-import { apply, createRoom, MIN_PLAYERS, viewFor, type Action, type Player, type RoomState } from "@exquisite-fruit/core";
+import { apply, createRoom, MIN_PLAYERS, nextHand, viewFor, type Action, type Player, type RoomState } from "@exquisite-fruit/core";
 import { parseClientMessage, type ClientMessage, type ServerMessage } from "@exquisite-fruit/protocol";
 import { nextBotMove, type BotBrain } from "./bots.ts";
 
@@ -84,6 +84,24 @@ export class Room {
     return this.serialize(async () => {
       found = (await this.deps.store.load()) !== null;
     }).then(() => found);
+  }
+
+  /** Whether `token` belongs to a player in this room, and if so whether their game is over. */
+  membership(token: string): Promise<"active" | "finished" | "none"> {
+    let result: "active" | "finished" | "none" = "none";
+    return this.serialize(async () => {
+      const room = await this.deps.store.load();
+      if (!room?.state || !Object.hasOwn(room.sessions, token)) return;
+      result = room.state.game?.phase === "finished" ? "finished" : "active";
+    }).then(() => result);
+  }
+
+  /** The handwriting the next person to join will get. */
+  nextHand(): Promise<number> {
+    let hand = 0;
+    return this.serialize(async () => {
+      hand = nextHand((await this.deps.store.load())?.state?.players ?? []);
+    }).then(() => hand);
   }
 
   snapshot(): Promise<RoomSnapshot | null> {

@@ -17,11 +17,38 @@ export interface RoomConnection {
 
 const MAX_RETRY_DELAY_MS = 10_000;
 
+const TOKEN_PREFIX = "exquisite-fruit:token:";
+
 function tokenKey(code: string): string {
-  return `exquisite-fruit:token:${code}`;
+  return `${TOKEN_PREFIX}${code}`;
 }
 
-export function useRoom(code: string): RoomConnection {
+/** Rooms this browser holds a session for that are still active. Forgets sessions the server no longer knows. */
+export async function activeRooms(): Promise<string[]> {
+  const codes = Object.keys(localStorage)
+    .filter((key) => key.startsWith(TOKEN_PREFIX))
+    .map((key) => key.slice(TOKEN_PREFIX.length));
+  const results = await Promise.all(
+    codes.map(async (code) => {
+      try {
+        const response = await fetch(apiUrl(`/rooms/${encodeURIComponent(code)}/membership`), {
+          method: "POST",
+          body: JSON.stringify({ token: localStorage.getItem(tokenKey(code)) }),
+        });
+        if (!response.ok) return null;
+        const { membership } = (await response.json()) as { membership: string };
+        if (membership === "none") localStorage.removeItem(tokenKey(code));
+        return membership === "active" ? code : null;
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return results.filter((code) => code !== null);
+}
+
+/** `joinAs` joins under that name straight away when this browser has no session in the room. */
+export function useRoom(code: string, joinAs?: string): RoomConnection {
   const [connected, setConnected] = useState(false);
   const [view, setView] = useState<View | null>(null);
   const [online, setOnline] = useState<string[]>([]);
@@ -46,6 +73,7 @@ export function useRoom(code: string): RoomConnection {
         setConnected(true);
         const token = localStorage.getItem(tokenKey(code));
         if (token) ws.send(JSON.stringify({ type: "resume", token } satisfies ClientMessage));
+        else if (joinAs) ws.send(JSON.stringify({ type: "join", name: joinAs } satisfies ClientMessage));
         else setNeedsName(true);
       };
 
@@ -96,7 +124,7 @@ export function useRoom(code: string): RoomConnection {
       socket.current?.close();
       socket.current = null;
     };
-  }, [code]);
+  }, [code, joinAs]);
 
   const send = useCallback((message: ClientMessage) => {
     const ws = socket.current;

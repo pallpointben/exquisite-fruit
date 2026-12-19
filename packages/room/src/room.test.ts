@@ -69,6 +69,16 @@ describe("Room", () => {
     expect(JSON.stringify(snapshot)).not.toContain(token);
   });
 
+  it("knows which session tokens belong to members", async () => {
+    const t = await setup();
+    await joinAll(t, 3);
+    const { token } = t.welcome("c2");
+    expect(await t.room.membership(token)).toBe("active");
+    expect(await t.room.membership("unknown")).toBe("none");
+    await t.send("c2", { type: "leave" });
+    expect(await t.room.membership(token)).toBe("none");
+  });
+
   it("does not exist until created", async () => {
     const room = new Room({ store: new MemoryStore(), connections: new MemoryConnections(), random: { id: () => "x", shuffle: (a) => [...a] } });
     expect(await room.exists()).toBe(false);
@@ -164,7 +174,7 @@ describe("Room", () => {
     await t.send("c0", { type: "start" });
 
     const firstState = t.lastState("c0").view;
-    if (firstState.phase !== "answering") throw new Error("expected answering");
+    if (firstState.phase !== "writing") throw new Error("expected writing");
     const ids = conns.map((c) => t.welcome(c).playerId);
     expect(firstState.seating).toEqual([...ids].reverse());
 
@@ -186,6 +196,11 @@ describe("Room", () => {
       }
     }
 
+    expect(t.lastState("c3").view).toMatchObject({ phase: "ready", firstReaderId: ids[0] });
+    await t.send("c3", { type: "startReading" });
+    expect(t.last("c3")).toMatchObject({ type: "error", message: expect.stringMatching(/host/) });
+    await t.send("c0", { type: "startReading" });
+
     const currentReader = () => {
       const view = t.lastState("c0").view;
       if (view.phase !== "reading") throw new Error("expected reading");
@@ -204,9 +219,10 @@ describe("Room", () => {
       await t.send(readerConn, { type: "next" });
     }
     expect(t.lastState("c5").view.phase).toBe("finished");
+    expect(await t.room.membership(t.welcome("c5").token)).toBe("finished");
 
     await t.send("c0", { type: "start" });
-    expect(t.lastState("c5").view.phase).toBe("answering");
+    expect(t.lastState("c5").view.phase).toBe("writing");
   });
 
   it("replaces an offline player with a bot that plays the rest of the game", async () => {
@@ -234,12 +250,13 @@ describe("Room", () => {
     for (const c of humans) await t.send(c, { type: "submitAnswer", answer: `answer-${c}` });
     await t.room.settled();
     for (let pass = 1; pass <= WRITERS; pass++) {
-      expect(t.lastState("c0").view).toMatchObject({ phase: "writing", pass });
+      expect(t.lastState("c0").view).toMatchObject({ phase: "writing" });
       for (const c of humans) {
         await t.send(c, { type: "submitWords", words: Array.from({ length: passSlots(pass).count }, () => "w") });
       }
       await t.room.settled();
     }
+    await t.send("c0", { type: "startReading" });
 
     let sawBotReader = false;
     let sawGuess = false;
@@ -284,7 +301,7 @@ describe("Room", () => {
     await t.send("c0", { type: "start", fillWithBots: true });
 
     const view = t.lastState("c0").view;
-    if (view.phase !== "answering") throw new Error(`expected answering, got ${view.phase}`);
+    if (view.phase !== "writing") throw new Error(`expected writing, got ${view.phase}`);
     expect(view.seating).toHaveLength(9);
     expect(view.players.filter((p) => p.bot).map((p) => p.name).sort()).toEqual(
       ["Bot 1", "Bot 2", "Bot 3", "Bot 4", "Bot 5", "Bot 6"],
@@ -300,6 +317,7 @@ describe("Room", () => {
       }
       await t.room.settled();
     }
+    await t.send("c0", { type: "startReading" });
     for (let turn = 0; turn < 9; turn++) {
       await t.room.settled();
       const reading = t.lastState("c0").view;

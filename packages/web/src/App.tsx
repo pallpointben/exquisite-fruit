@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { Home } from "./Home.tsx";
-import { RoomPage } from "./RoomPage.tsx";
+import { NewRoom, RoomPage } from "./RoomPage.tsx";
 import { apiUrl } from "./api.ts";
 
-const CURRENT_ROOM_KEY = "exquisite-fruit:room";
 const ROOM_PARAM = "room";
 
 function takeRoomParam(): string | null {
@@ -17,20 +16,14 @@ function takeRoomParam(): string | null {
 }
 
 const linkCode = takeRoomParam();
+// Earlier versions reopened the last room on load; a fresh load now always starts at Home.
+localStorage.removeItem("exquisite-fruit:room");
 
 export function App() {
   const [checkingLink, setCheckingLink] = useState(linkCode !== null);
-  const [code, setCode] = useState(() => localStorage.getItem(CURRENT_ROOM_KEY));
-
-  function enter(code: string) {
-    localStorage.setItem(CURRENT_ROOM_KEY, code);
-    setCode(code);
-  }
-
-  function exit() {
-    localStorage.removeItem(CURRENT_ROOM_KEY);
-    setCode(null);
-  }
+  const [page, setPage] = useState<{ code: string; joinAs?: string } | "new" | null>(null);
+  const enter = (code: string, joinAs?: string) => setPage({ code, joinAs });
+  const exit = () => setPage(null);
 
   useEffect(() => {
     if (!linkCode) return;
@@ -51,5 +44,7 @@ export function App() {
   }, []);
 
   if (checkingLink) return null;
-  return code ? <RoomPage key={code} code={code} onExit={exit} /> : <Home onEnter={enter} />;
+  if (page === "new") return <NewRoom onEnter={enter} onCancel={exit} />;
+  if (page) return <RoomPage key={page.code} code={page.code} joinAs={page.joinAs} onExit={exit} />;
+  return <Home onEnter={enter} onStart={() => setPage("new")} />;
 }

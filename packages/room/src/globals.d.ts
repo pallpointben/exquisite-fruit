@@ -4,3 +4,4 @@ declare const crypto: {
   randomUUID(): string;
 };
 declare const console: { error(...data: unknown[]): void };
+declare function setTimeout(callback: () => void, ms: number): unknown;

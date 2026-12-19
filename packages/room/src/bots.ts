@@ -1,7 +1,6 @@
 import {
   WRITERS,
   guesserSeat,
-  hasSubmitted,
   readerSeat,
   seatOf,
   sheetReadBy,
@@ -40,20 +39,19 @@ export function nextBotMove(state: RoomState, botId: string): BotMove | null {
   if (seat < 0) return null;
 
   switch (game.phase) {
-    case "answering":
-      if (hasSubmitted(game, seat)) return null;
-      return {
-        key: `answer:${botId}`,
-        run: async (brain) => ({ type: "submitAnswer", playerId: botId, answer: await brain.answer() }),
-      };
-
     case "writing": {
       const view = viewFor(state, botId);
       if (view.phase !== "writing" || !view.task) return null;
-      const { answer, visibleWord, wordCount } = view.task;
-      const task = { answer, visibleWord, count: wordCount, final: game.pass === WRITERS };
+      const { step, answer, visibleWord, wordCount } = view.task;
+      if (step === 0) {
+        return {
+          key: `answer:${botId}`,
+          run: async (brain) => ({ type: "submitAnswer", playerId: botId, answer: await brain.answer() }),
+        };
+      }
+      const task = { answer: answer ?? "", visibleWord, count: wordCount, final: step === WRITERS };
       return {
-        key: `words:${botId}:${game.pass}`,
+        key: `words:${botId}:${step}`,
         run: async (brain) => ({ type: "submitWords", playerId: botId, words: await brain.words(task) }),
       };
     }
@@ -67,6 +65,7 @@ export function nextBotMove(state: RoomState, botId: string): BotMove | null {
       };
     }
 
+    case "ready":
     case "finished":
       return null;
   }
@@ -87,3 +86,18 @@ export const randomBrain: BotBrain = {
     Array.from({ length: count }, (_, i) => (final && i === count - 1 ? `${pick(WORDS)}?` : pick(WORDS))),
   guess: async () => pick(ANSWERS),
 };
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Makes each decision take at least a few seconds, like a person thinking and typing. Slow brains are not slowed further. */
+export function humanPaced(brain: BotBrain, random: () => number = Math.random): BotBrain {
+  async function think<T>(work: Promise<T>, minSeconds: number, maxSeconds: number): Promise<T> {
+    const [result] = await Promise.all([work, sleep((minSeconds + random() * (maxSeconds - minSeconds)) * 1000)]);
+    return result;
+  }
+  return {
+    answer: () => think(brain.answer(), 3, 7),
+    words: (task) => think(brain.words(task), 3 + task.count, 6 + 2 * task.count),
+    guess: (question) => think(brain.guess(question), 4, 9),
+  };
+}

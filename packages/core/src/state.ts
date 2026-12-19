@@ -7,6 +7,16 @@ export interface Player {
   name: string;
   /** Set when the host replaced this player with a bot mid-game. */
   bot?: boolean;
+  /** Which handwriting this player uses; people and bots are numbered separately. Fixed when they join. */
+  hand?: number;
+}
+
+/** The lowest handwriting number no one of the same kind (person or bot) present is using. */
+export function nextHand(players: readonly Player[], bot = false): number {
+  const used = new Set(players.filter((p) => !!p.bot === bot).map((p) => p.hand));
+  let hand = 0;
+  while (used.has(hand)) hand++;
+  return hand;
 }
 
 export interface Sheet {
@@ -15,12 +25,12 @@ export interface Sheet {
 }
 
 export interface Game {
-  phase: "answering" | "writing" | "reading" | "finished";
+  /** "ready": every sheet is complete and the host has not started reading yet. */
+  phase: "writing" | "ready" | "reading" | "finished";
   /** Player ids in clockwise order. sheets[i] belongs to seating[i]. */
   seating: string[];
   sheets: Sheet[];
-  /** 0 while answering, 1..WRITERS while writing. */
-  pass: number;
+  /** Set when reading starts: the seat of whoever started it. */
   firstReaderSeat: number;
   /** Number of readers who have finished their turn. */
   readerTurn: number;
@@ -45,17 +55,20 @@ export type Action =
   | { type: "submitWords"; playerId: string; words: string[] }
   | { type: "reveal"; playerId: string }
   | { type: "next"; playerId: string }
+  | { type: "startReading"; playerId: string }
   | { type: "replaceWithBot"; playerId: string; targetId: string }
   | { type: "guess"; playerId: string; guess: string };
 
 export const MAX_GUESS_LENGTH = 100;
+export const MAX_ANSWER_LENGTH = 60;
+export const MAX_WORD_LENGTH = 30;
 
 export type Result =
   | { ok: true; state: RoomState }
   | { ok: false; error: string };
 
 export function createRoom(host: Player): RoomState {
-  return { hostId: host.id, players: [host], game: null };
+  return { hostId: host.id, players: [{ ...host, hand: nextHand([]) }], game: null };
 }
 
 /** Which word slots on a sheet are written during a given pass. */
@@ -65,10 +78,14 @@ export function passSlots(pass: number): { start: number; count: number } {
   return { start: 2 * pass - 1, count: 2 };
 }
 
+/** The pass in which a word cell is written. */
+export function cellPass(cell: number): number {
+  return cell < 3 ? 1 : Math.floor((cell + 1) / 2);
+}
+
 /** Seat that wrote a given word cell of a sheet. */
 export function writerSeat(game: Game, sheetIndex: number, cell: number): number {
-  const pass = cell < 3 ? 1 : Math.floor((cell + 1) / 2);
-  return mod(sheetIndex + pass, game.seating.length);
+  return mod(sheetIndex + cellPass(cell), game.seating.length);
 }
 
 function mod(a: number, n: number): number {
@@ -77,11 +94,6 @@ function mod(a: number, n: number): number {
 
 export function seatOf(game: Game, playerId: string): number {
   return game.seating.indexOf(playerId);
-}
-
-/** Index of the sheet held by a seat during the current answering/writing pass. */
-export function sheetHeldBy(game: Game, seat: number): number {
-  return mod(seat - game.pass, game.seating.length);
 }
 
 export function readerSeat(game: Game): number {
@@ -97,18 +109,53 @@ export function guesserSeat(game: Game): number {
   return mod(readerSeat(game) + 1, game.seating.length);
 }
 
-export function hasSubmitted(game: Game, seat: number): boolean {
-  const sheet = game.sheets[sheetHeldBy(game, seat)]!;
-  if (game.phase === "answering") return sheet.answer !== null;
-  if (game.phase === "writing") {
-    const { start, count } = passSlots(game.pass);
-    return sheet.words.length >= start + count;
-  }
-  return true;
+/**
+ * Sheets are passed asynchronously. Each seat has WRITERS + 1 steps, in order:
+ * step 0 writes the answer on its own sheet, and step k (pass k) writes on the
+ * sheet k seats counter-clockwise, once that sheet has finished step k - 1.
+ */
+export const STEPS = WRITERS + 1;
+
+/** Steps completed on a sheet: the answer, then one per pass. */
+export function sheetProgress(sheet: Sheet): number {
+  if (sheet.answer === null) return 0;
+  const n = sheet.words.length;
+  if (n === 0) return 1;
+  if (n === QUESTION_WORDS) return STEPS;
+  return 1 + Math.floor((n - 1) / 2);
 }
 
-export function waitingOn(game: Game): string[] {
-  return game.seating.filter((_, seat) => !hasSubmitted(game, seat));
+/** Sheet a seat writes on at a given step. */
+export function sheetAt(game: Game, seat: number, step: number): number {
+  return mod(seat - step, game.seating.length);
+}
+
+/** Number of steps a seat has completed. */
+export function stepsDone(game: Game, seat: number): number {
+  let step = 0;
+  while (step < STEPS && sheetProgress(game.sheets[sheetAt(game, seat, step)]!) > step) step++;
+  return step;
+}
+
+/** The step a seat can do now, or null if it is waiting for a sheet or finished. */
+export function availableStep(game: Game, seat: number): number | null {
+  if (game.phase !== "writing") return null;
+  const step = stepsDone(game, seat);
+  if (step === STEPS) return null;
+  // Everyone writes an answer before anyone starts a question.
+  if (step === 1 && game.sheets.some((s) => s.answer === null)) return null;
+  return sheetProgress(game.sheets[sheetAt(game, seat, step)]!) === step ? step : null;
+}
+
+/** Sheets passed to a seat that it has not written on yet, including one it could write on now. */
+export function pileFor(game: Game, seat: number): number {
+  const n = game.seating.length;
+  const previous = Math.min(stepsDone(game, mod(seat - 1, n)), WRITERS);
+  return Math.max(previous - Math.max(stepsDone(game, seat), 1) + 1, 0);
+}
+
+function allSheetsComplete(game: Game): boolean {
+  return game.sheets.every((s) => sheetProgress(s) === STEPS);
 }
 
 /**
@@ -177,7 +224,7 @@ export function apply(state: RoomState, action: Action, online?: readonly string
       if (next.players.some((p) => !p.bot && p.name.toLowerCase() === name.toLowerCase())) {
         return fail("Name already taken");
       }
-      next.players.push({ id: action.player.id, name });
+      next.players.push({ id: action.player.id, name, hand: nextHand(next.players) });
       return { ok: true, state: next };
     }
 
@@ -207,7 +254,7 @@ export function apply(state: RoomState, action: Action, online?: readonly string
         for (const bot of bots) {
           if (humans.has(bot.id) || taken.has(bot.name.toLowerCase())) return fail("Bot names must be unique");
           taken.add(bot.name.toLowerCase());
-          next.players.push({ id: bot.id, name: bot.name, bot: true });
+          next.players.push({ id: bot.id, name: bot.name, bot: true, hand: nextHand(next.players, true) });
         }
       }
       if (next.players.length < MIN_PLAYERS) {
@@ -223,11 +270,10 @@ export function apply(state: RoomState, action: Action, online?: readonly string
         return fail("Human players must sit next to each other");
       }
       next.game = {
-        phase: "answering",
+        phase: "writing",
         seating: [...seating],
         sheets: seating.map(() => ({ answer: null, words: [] })),
-        pass: 0,
-        firstReaderSeat: seating.indexOf(next.hostId),
+        firstReaderSeat: 0,
         readerTurn: 0,
         revealed: false,
         guess: null,
@@ -237,17 +283,14 @@ export function apply(state: RoomState, action: Action, online?: readonly string
 
     case "submitAnswer": {
       const game = next.game;
-      if (game?.phase !== "answering") return fail("Not accepting answers");
+      if (game?.phase !== "writing") return fail("Not accepting answers");
       const seat = seatOf(game, action.playerId);
       if (seat < 0) return fail("Not in this game");
-      if (hasSubmitted(game, seat)) return fail("Already submitted");
+      if (availableStep(game, seat) !== 0) return fail("Already submitted");
       const answer = action.answer.trim();
       if (!answer) return fail("Answer is required");
-      game.sheets[sheetHeldBy(game, seat)]!.answer = answer;
-      if (waitingOn(game).length === 0) {
-        game.phase = "writing";
-        game.pass = 1;
-      }
+      if (answer.length > MAX_ANSWER_LENGTH) return fail(`Answers can be at most ${MAX_ANSWER_LENGTH} characters`);
+      game.sheets[seat]!.answer = answer;
       return { ok: true, state: next };
     }
 
@@ -256,21 +299,30 @@ export function apply(state: RoomState, action: Action, online?: readonly string
       if (game?.phase !== "writing") return fail("Not accepting words");
       const seat = seatOf(game, action.playerId);
       if (seat < 0) return fail("Not in this game");
-      if (hasSubmitted(game, seat)) return fail("Already submitted");
-      const { count } = passSlots(game.pass);
+      const step = availableStep(game, seat);
+      if (step === null || step === 0) return fail("No sheet to write on");
+      const { count } = passSlots(step);
       const words = action.words.map((w) => w.trim());
       if (words.length !== count) return fail(`Expected ${count} words`);
+      // The question starts with a capital letter and ends with exactly one question mark.
+      if (step === 1) words[0] = words[0]!.charAt(0).toUpperCase() + words[0]!.slice(1);
+      if (step === WRITERS) words[count - 1] = words[count - 1]!.replace(/\?+$/, "");
       if (words.some((w) => !w || /\s/.test(w))) {
         return fail("Each cell must contain exactly one word");
       }
-      game.sheets[sheetHeldBy(game, seat)]!.words.push(...words);
-      if (waitingOn(game).length === 0) {
-        if (game.pass === WRITERS) {
-          game.phase = "reading";
-        } else {
-          game.pass += 1;
-        }
-      }
+      if (words.some((w) => w.length > MAX_WORD_LENGTH)) return fail(`Words can be at most ${MAX_WORD_LENGTH} characters`);
+      if (step === WRITERS) words[count - 1] += "?";
+      game.sheets[sheetAt(game, seat, step)]!.words.push(...words);
+      if (allSheetsComplete(game)) game.phase = "ready";
+      return { ok: true, state: next };
+    }
+
+    case "startReading": {
+      const game = next.game;
+      if (game?.phase !== "ready") return fail("Not ready to read");
+      if (!claimHost(next, action.playerId, online)) return fail("Only the host can start reading");
+      game.phase = "reading";
+      game.firstReaderSeat = Math.max(seatOf(game, next.hostId), 0);
       return { ok: true, state: next };
     }
 
@@ -304,6 +356,7 @@ export function apply(state: RoomState, action: Action, online?: readonly string
       if (target.bot) return fail("Already a bot");
       if (target.id === action.playerId) return fail("You cannot replace yourself");
       if (!online || online.includes(target.id)) return fail("Only offline players can be replaced");
+      target.hand = nextHand(next.players, true);
       target.bot = true;
       return { ok: true, state: next };
     }

@@ -75,7 +75,7 @@ describe("HTTP", () => {
     const { code } = (await created.json()) as { code: string };
     expect(code).toMatch(/^[A-HJ-NP-Z2-9]{5}$/);
 
-    expect((await fetch(`${base}/api/rooms/${code.toLowerCase()}`)).status).toBe(200);
+    expect(await (await fetch(`${base}/api/rooms/${code.toLowerCase()}`)).json()).toEqual({ code, hand: 0 });
     expect((await fetch(`${base}/api/rooms/ZZZZZ`)).status).toBe(404);
     expect((await fetch(`${base}/api/rooms/not-a-code`)).status).toBe(404);
     // Looking up unknown codes must not create rooms.
@@ -94,6 +94,32 @@ describe("HTTP", () => {
 
   it("ignores the root directory without a base path", async () => {
     expect(await (await fetch(`${base}/`)).text()).toBe("<p>home</p>");
+  });
+
+  it("reports whether a session token belongs to a member of a room", async () => {
+    const state: RoomState = { hostId: "p0", players: [{ id: "p0", name: "Ann" }], game: null };
+    await backend.store("ABCDE").save({ state, sessions: { tok: "p0" } });
+    const check = async (code: string, body: string) =>
+      ((await (await fetch(`${base}/api/rooms/${code}/membership`, { method: "POST", body })).json()) as {
+        membership: string;
+      }).membership;
+
+    expect(await check("ABCDE", JSON.stringify({ token: "tok" }))).toBe("active");
+    expect(await check("ABCDE", JSON.stringify({ token: "other" }))).toBe("none");
+    expect(await check("ZZZZZ", JSON.stringify({ token: "tok" }))).toBe("none");
+    expect(await check("ABCDE", "not json")).toBe("none");
+    expect((await fetch(`${base}/api/rooms/ABCDE/membership`)).status).toBe(405);
+    expect(await backend.list()).toEqual([{ code: "ABCDE", createdAt: 0 }]);
+  });
+
+  it("limits how many rooms one client can create", async () => {
+    await app.close();
+    await start({ roomsPerWindow: 2, clientIpHeader: "fly-client-ip" });
+    const create = (ip: string) => fetch(`${base}/api/rooms`, { method: "POST", headers: { "fly-client-ip": ip } });
+    expect((await create("1.1.1.1")).status).toBe(200);
+    expect((await create("1.1.1.1")).status).toBe(200);
+    expect((await create("1.1.1.1")).status).toBe(429);
+    expect((await create("2.2.2.2")).status).toBe(200);
   });
 
   it("hides the admin API unless enabled", async () => {

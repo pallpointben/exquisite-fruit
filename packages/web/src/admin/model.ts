@@ -1,10 +1,14 @@
 import {
+  availableStep,
   guesserSeat,
-  hasSubmitted,
   passSlots,
+  pileFor,
   readerSeat,
-  sheetHeldBy,
+  sheetAt,
+  sheetProgress,
   sheetReadBy,
+  STEPS,
+  stepsDone,
   WRITERS,
   writerSeat,
   type Game,
@@ -30,7 +34,7 @@ export interface PlayerInfo {
   sessions: number;
   status: PlayerStatus;
   detail: string;
-  /** Index of the sheet this player currently holds (answering/writing). */
+  /** Index of the sheet this player is writing on now. */
   holding: number | null;
 }
 
@@ -46,10 +50,12 @@ export function phaseSummary(state: RoomState | null | undefined): PhaseSummary 
   if (!state) return { label: "Empty", tone: "empty" };
   if (!game) return { label: "Lobby", tone: "neutral" };
   switch (game.phase) {
-    case "answering":
-      return { label: "Answering", tone: "active" };
-    case "writing":
-      return { label: `Pass ${game.pass}/${WRITERS}`, tone: "active" };
+    case "writing": {
+      const done = game.sheets.reduce((sum, sheet) => sum + sheetProgress(sheet), 0);
+      return { label: `Writing ${Math.floor((100 * done) / (STEPS * game.sheets.length))}%`, tone: "active" };
+    }
+    case "ready":
+      return { label: "Ready to read", tone: "active" };
     case "reading":
       return { label: `Reading ${game.readerTurn + 1}/${game.seating.length}`, tone: "reading" };
     case "finished":
@@ -65,12 +71,25 @@ export function players(state: RoomState, snapshot: RoomSnapshot): PlayerInfo[] 
     let status: PlayerStatus = "idle";
     let detail = "";
     let holding: number | null = null;
-    if (game && (game.phase === "answering" || game.phase === "writing")) {
-      holding = sheetHeldBy(game, seat);
-      status = hasSubmitted(game, seat) ? "submitted" : "waiting";
-      detail = game.phase === "answering"
-        ? status === "submitted" ? "Answered" : "Writing answer"
-        : `${status === "submitted" ? "Done with" : "Writing on"} ${nameOf(game.seating[holding])}'s sheet`;
+    if (game?.phase === "writing") {
+      const step = availableStep(game, seat);
+      const pile = pileFor(game, seat) - (step ? 1 : 0);
+      const piled = pile > 0 ? ` · ${pile} more waiting` : "";
+      if (step === 0) {
+        holding = seat;
+        status = "waiting";
+        detail = `Writing answer${piled}`;
+      } else if (step !== null) {
+        holding = sheetAt(game, seat, step);
+        status = "waiting";
+        detail = `Pass ${step} on ${nameOf(game.seating[holding])}'s sheet${piled}`;
+      } else {
+        status = "submitted";
+        detail = stepsDone(game, seat) === STEPS ? "Finished writing" : "Waiting for a sheet";
+      }
+    } else if (game?.phase === "ready") {
+      status = "submitted";
+      detail = "Finished writing";
     } else if (game?.phase === "reading") {
       if (seat === readerSeat(game)) {
         status = "reader";
@@ -126,13 +145,14 @@ export function stateMachine(state: RoomState): { groups: StepGroup[]; current: 
     { label: "Lobby", steps: [{ key: "lobby", label: "Lobby", title: "Waiting for players" }] },
     { label: "Answers", steps: [{ key: "answering", label: "Answers", title: "Everyone writes an answer" }] },
     {
-      label: "Writing passes",
+      label: "Slowest sheet's pass",
       steps: Array.from({ length: WRITERS }, (_, i) => ({
         key: `p${i + 1}`,
         label: String(i + 1),
         title: `Pass ${i + 1}: ${passSlots(i + 1).count} word${passSlots(i + 1).count === 1 ? "" : "s"}`,
       })),
     },
+    { label: "Ready", steps: [{ key: "ready", label: "Ready", title: "Waiting for the host to start reading" }] },
     { label: "Reading turns", steps: readingSteps },
     { label: "Finished", steps: [{ key: "finished", label: "Done", title: "Game over" }] },
   ];
@@ -140,17 +160,17 @@ export function stateMachine(state: RoomState): { groups: StepGroup[]; current: 
   let current = 0;
   if (game) {
     switch (game.phase) {
-      case "answering":
-        current = 1;
-        break;
       case "writing":
-        current = 1 + game.pass;
+        current = 1 + Math.min(...game.sheets.map(sheetProgress));
+        break;
+      case "ready":
+        current = 2 + WRITERS;
         break;
       case "reading":
-        current = 2 + WRITERS + game.readerTurn;
+        current = 3 + WRITERS + game.readerTurn;
         break;
       case "finished":
-        current = 2 + WRITERS + readingSteps.length;
+        current = 3 + WRITERS + readingSteps.length;
         break;
     }
   }
@@ -164,7 +184,7 @@ export interface SheetCell {
   folded: boolean;
   /** The one word the current holder can see. */
   visible: boolean;
-  /** Cells the current holder is writing this pass. */
+  /** Cells the next writer will fill in. */
   pending: boolean;
 }
 
@@ -172,6 +192,7 @@ export interface SheetInfo {
   index: number;
   authorId: string;
   answer: string | null;
+  /** Whoever is writing on it now; null while it waits in a pile. */
   holderId: string | null;
   readerId: string;
   guesserId: string;
@@ -183,11 +204,14 @@ export interface SheetInfo {
 export function sheets(game: Game): SheetInfo[] {
   const n = game.seating.length;
   const writing = game.phase === "writing";
-  const slots = writing ? passSlots(game.pass) : null;
   const current = game.phase === "reading" ? sheetReadBy(game, readerSeat(game)) : -1;
 
   return game.sheets.map((sheet, i) => {
     const reader = (i + WRITERS) % n;
+    const progress = sheetProgress(sheet);
+    const slots = writing && progress > 0 && progress < STEPS ? passSlots(progress) : null;
+    const nextSeat = (i + progress) % n;
+    const held = writing && progress < STEPS && availableStep(game, nextSeat) === progress;
     const cells: SheetCell[] = Array.from({ length: 2 * WRITERS }, (_, cell) => ({
       word: sheet.words[cell],
       writerId: game.seating[writerSeat(game, i, cell)]!,
@@ -199,7 +223,7 @@ export function sheets(game: Game): SheetInfo[] {
       index: i,
       authorId: game.seating[i]!,
       answer: sheet.answer,
-      holderId: game.phase === "answering" || writing ? game.seating[(i + game.pass) % n]! : null,
+      holderId: held ? game.seating[nextSeat]! : null,
       readerId: game.seating[reader]!,
       guesserId: game.seating[(reader + 1) % n]!,
       beingRead: i === current,

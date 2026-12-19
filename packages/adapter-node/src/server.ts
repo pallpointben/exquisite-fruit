@@ -30,9 +30,31 @@ export interface ServerOptions {
   basePath?: string;
   /** Plays for players replaced by bots; without it, replacing is disabled. */
   bots?: BotBrain;
+  /** Request header holding the client's IP when behind a proxy that sets it (e.g. "fly-client-ip"). */
+  clientIpHeader?: string;
+  /** Rooms one IP may create per ROOM_WINDOW_MS. */
+  roomsPerWindow?: number;
 }
 
+const ROOM_WINDOW_MS = 10 * 60_000;
+
 const MAX_CREATE_ATTEMPTS = 10;
+const MAX_BODY_BYTES = 1024;
+
+/** The `token` string from a small JSON body, or null. */
+async function readToken(req: IncomingMessage): Promise<string | null> {
+  let body = "";
+  for await (const chunk of req) {
+    body += chunk;
+    if (body.length > MAX_BODY_BYTES) return null;
+  }
+  try {
+    const { token } = JSON.parse(body) as { token?: unknown };
+    return typeof token === "string" && token ? token : null;
+  } catch {
+    return null;
+  }
+}
 const HEARTBEAT_MS = 30_000;
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -98,8 +120,27 @@ export function createAppServer({
   adminEnabled = false,
   basePath = "/",
   bots,
+  clientIpHeader,
+  roomsPerWindow = 20,
 }: ServerOptions): AppServer {
   const base = basePath.replace(/\/+$/, "");
+
+  const roomsCreated = new Map<string, number[]>();
+  /** Records a room creation for this client; false once it has made too many recently. */
+  function allowRoom(req: IncomingMessage): boolean {
+    const header = clientIpHeader && req.headers[clientIpHeader];
+    const ip = (typeof header === "string" && header) || req.socket.remoteAddress || "unknown";
+    const now = Date.now();
+    for (const [key, times] of roomsCreated) {
+      const recent = times.filter((t) => t > now - ROOM_WINDOW_MS);
+      if (recent.length) roomsCreated.set(key, recent);
+      else roomsCreated.delete(key);
+    }
+    const times = roomsCreated.get(ip) ?? [];
+    if (times.length >= roomsPerWindow) return false;
+    roomsCreated.set(ip, [...times, now]);
+    return true;
+  }
 
   /** The path within the app, or null if the request is outside basePath. */
   function appPath(path: string): string | null {
@@ -145,6 +186,7 @@ export function createAppServer({
     if (path === null) return text(res, 404, "Not found");
 
     if (path === "/api/rooms" && req.method === "POST") {
+      if (!allowRoom(req)) return text(res, 429, "Too many new rooms from here. Try again in a few minutes.");
       for (let attempt = 0; attempt < MAX_CREATE_ATTEMPTS; attempt++) {
         const code = newRoomCode();
         if (await roomFor(code).room.create()) return json(res, 200, { code });
@@ -161,13 +203,23 @@ export function createAppServer({
       return json(res, 200, snapshots);
     }
 
+    const membership = path.match(/^\/api\/rooms\/([^/]+)\/membership$/);
+    if (membership) {
+      if (req.method !== "POST") return text(res, 405, "Method not allowed");
+      const code = parseRoomCode(membership[1]!);
+      const token = await readToken(req);
+      const entry = code && token ? await existingRoom(code) : null;
+      return json(res, 200, { membership: entry ? await entry.room.membership(token!) : "none" });
+    }
+
     const match = path.match(/^\/api\/rooms\/([^/]+)(\/ws)?$/);
     if (match) {
       const code = parseRoomCode(match[1]!);
       if (!code) return text(res, 404, "Room not found");
       if (match[2]) return text(res, 426, "Expected WebSocket");
       if (req.method !== "GET") return text(res, 405, "Method not allowed");
-      return (await existingRoom(code)) ? json(res, 200, { code }) : text(res, 404, "Room not found");
+      const entry = await existingRoom(code);
+      return entry ? json(res, 200, { code, hand: await entry.room.nextHand() }) : text(res, 404, "Room not found");
     }
 
     if (staticDir && (req.method === "GET" || req.method === "HEAD") && !path.startsWith("/api/")) {
