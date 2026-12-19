@@ -198,7 +198,8 @@ function Credits() {
       </ul>
       <h3>Bot answers</h3>
       <p>
-        Drawn from <a href="https://www.wikidata.org/" target="_blank" rel="noreferrer">Wikidata</a> (CC0).
+        Drawn from <a href="https://www.wikidata.org/" target="_blank" rel="noreferrer">Wikidata</a> (CC0), plus
+        hand-picked animals, titles, people and characters.
       </p>
     </div>
   );
