@@ -1,3 +1,4 @@
+import { Tools } from "./Tools.tsx";
 import { useEffect, useState, type FormEvent } from "react";
 import { apiUrl } from "./api.ts";
 import { activeRooms } from "./useRoom.ts";
@@ -51,6 +52,7 @@ export function Home({ onEnter, onStart }: { onEnter: (code: string) => void; on
     <main className="screen">
       <div className="meta">
         <b>Exquisite Fruit</b>
+        <Tools />
       </div>
       <p className="intro">
         Write a question together, one word each, with the sheet folded so you only see the word before yours. Then

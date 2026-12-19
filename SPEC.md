@@ -56,8 +56,10 @@ answer row at the bottom. One word per cell (14 question words total).
    - Pass 7: 1 word — the right cell of row 7.
 
    Each cell holds one word: spaces cannot be typed. The first word of the
-   question always starts with a capital letter, and the last word always
-   ends with a single question mark, which is already written on the sheet.
+   question must be a question word (What, Which, Who, Whom, Whose, Where,
+   When, Why or How) and is capitalised; bots always use What or Which. The
+   last word always ends with a single question mark, which is already
+   written on the sheet.
 3. Passing is asynchronous: a sheet goes to the next player as soon as it is
    written on, and waits face down in a pile until they get to it. Each player
    writes their own answer first, then works through sheets in the order they
@@ -114,9 +116,10 @@ Each player is the last writer on exactly one sheet.
   join again as a new player once it is over.
 - Bots only play the game they were added to; they are removed when the next
   game starts.
-- A bot takes over the player's seat and sheets: it writes their answer and
-  words, played by an AI model (Claude Haiku), and writes random words if the
-  model is unavailable.
+- A bot takes over the player's seat and sheets. Its answer is drawn at random
+  from a bank of well-known things built from Wikidata (CC0). Its words and
+  guesses come from an AI model (Claude Haiku), falling back to random words
+  if the model is unavailable. Bots start questions with What or Which.
 - Abuse limits on the model: the API key stays on the server. What players
   wrote reaches the model only as quoted data, and capped in length (answers 60
   characters, words 30). Only replies of plain words are used; anything else
@@ -189,14 +192,22 @@ Fonts are bundled with the game (`packages/web/src/fonts/`, Latin and Latin
 Extended only, with each font's OFL or Apache licence); nothing loads from a
 third-party font service.
 
+## Header tools
+
+Every screen's header has icon buttons for sound on/off, How to play (the
+rules in brief) and Credits (the original game's creators, this version's
+author, and every font, sound and data source with its licence). In a room
+there is also a Table button showing the seating. The icons are hand-drawn
+SVGs in `packages/web/src/Tools.tsx`.
+
 ## Sound
 
 Each client derives sounds from consecutive state updates (`soundEvents` in
 `packages/web/src/sound.ts`), so there are no sound messages in the protocol.
 The first update after connecting is a silent baseline. One sound plays at a
 time; master volume is 20%. Sound is on by default, off by default under
-`prefers-reduced-motion`, and toggled with the Sound on/off button in every
-in-room header (remembered per browser). Audio unlocks on the first tap or key.
+`prefers-reduced-motion`, and toggled with the sound button in every header
+(remembered per browser). Audio unlocks on the first tap or key.
 
 | Moment | Sound |
 |---|---|

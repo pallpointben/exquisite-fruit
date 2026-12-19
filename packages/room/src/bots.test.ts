@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { humanPaced, type BotBrain } from "./bots.ts";
+import { humanPaced, randomBrain, type BotBrain } from "./bots.ts";
 
 afterEach(() => void vi.useRealTimers());
 
@@ -23,5 +23,14 @@ describe("humanPaced", () => {
     void humanPaced(slow, () => 1).guess([]).then((g) => (guess = g));
     await vi.advanceTimersByTimeAsync(20_000);
     expect(guess).toBe("Saturn");
+  });
+});
+
+describe("randomBrain", () => {
+  it("starts every question with What or Which", async () => {
+    for (let i = 0; i < 20; i++) {
+      const [first] = await randomBrain.words({ answer: "Kiwi", visibleWord: null, start: 0, count: 3, final: false });
+      expect(["What", "Which"]).toContain(first);
+    }
   });
 });

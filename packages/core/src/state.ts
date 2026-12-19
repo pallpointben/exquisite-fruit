@@ -62,6 +62,8 @@ export type Action =
 export const MAX_GUESS_LENGTH = 100;
 export const MAX_ANSWER_LENGTH = 60;
 export const MAX_WORD_LENGTH = 30;
+/** The question's first word must be one of these. */
+export const QUESTION_STARTERS = ["What", "Which", "Who", "Whom", "Whose", "Where", "When", "Why", "How"];
 
 export type Result =
   | { ok: true; state: RoomState }
@@ -311,6 +313,11 @@ export function apply(state: RoomState, action: Action, online?: readonly string
         return fail("Each cell must contain exactly one word");
       }
       if (words.some((w) => w.length > MAX_WORD_LENGTH)) return fail(`Words can be at most ${MAX_WORD_LENGTH} characters`);
+      if (step === 1) {
+        const starter = QUESTION_STARTERS.find((q) => q.toLowerCase() === words[0]!.toLowerCase());
+        if (!starter) return fail(`The question must start with ${QUESTION_STARTERS.join(", ")}`);
+        words[0] = starter;
+      }
       if (step === WRITERS) words[count - 1] += "?";
       game.sheets[sheetAt(game, seat, step)]!.words.push(...words);
       if (allSheetsComplete(game)) game.phase = "ready";

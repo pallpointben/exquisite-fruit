@@ -1,5 +1,6 @@
 import {
   WRITERS,
+  passSlots,
   guesserSeat,
   readerSeat,
   seatOf,
@@ -13,6 +14,8 @@ export interface WordsTask {
   answer: string;
   /** The previous writer's last word; null when starting the question. */
   visibleWord: string | null;
+  /** Position of the first word to write in the question, from 0 (the question's first word). */
+  start: number;
   count: number;
   /** True when these words end the question. */
   final: boolean;
@@ -49,7 +52,7 @@ export function nextBotMove(state: RoomState, botId: string): BotMove | null {
           run: async (brain) => ({ type: "submitAnswer", playerId: botId, answer: await brain.answer() }),
         };
       }
-      const task = { answer: answer ?? "", visibleWord, count: wordCount, final: step === WRITERS };
+      const task = { answer: answer ?? "", visibleWord, start: passSlots(step).start, count: wordCount, final: step === WRITERS };
       return {
         key: `words:${botId}:${step}`,
         run: async (brain) => ({ type: "submitWords", playerId: botId, words: await brain.words(task) }),
@@ -82,8 +85,10 @@ function pick(items: readonly string[]): string {
 /** Writes random words. Used when no AI model is configured, and as its fallback. */
 export const randomBrain: BotBrain = {
   answer: async () => pick(ANSWERS),
-  words: async ({ count, final }) =>
-    Array.from({ length: count }, (_, i) => (final && i === count - 1 ? `${pick(WORDS)}?` : pick(WORDS))),
+  words: async ({ start, count, final }) =>
+    Array.from({ length: count }, (_, i) =>
+      start === 0 && i === 0 ? pick(["What", "Which"]) : final && i === count - 1 ? `${pick(WORDS)}?` : pick(WORDS),
+    ),
   guess: async () => pick(ANSWERS),
 };
 

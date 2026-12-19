@@ -36,7 +36,7 @@ function lobby(n: number): { state: RoomState; ids: string[] } {
 
 /** Word written by `playerId` in a given pass, so tests can trace who wrote what. */
 function wordsFor(playerId: string, pass: number): string[] {
-  return Array.from({ length: passSlots(pass).count }, (_, k) => `${playerId}.${pass}.${k}`);
+  return Array.from({ length: passSlots(pass).count }, (_, k) => (pass === 1 && k === 0 ? "What" : `${playerId}.${pass}.${k}`));
 }
 
 /** Writes every pass in lockstep, then the host (p0) starts reading. */
@@ -151,7 +151,7 @@ describe("writing", () => {
     // p3 is writing on p2's sheet with p1's sheet waiting at pass 2.
     expect(view("p3").table[3]).toEqual({ writing: true, pile: 1, finished: false });
     expect(view("p3").task).toMatchObject({ step: 1, answer: "Plum", answerBy: "p2" });
-    s = ok(s, { type: "submitWords", playerId: "p3", words: ["a", "b", "c"] });
+    s = ok(s, { type: "submitWords", playerId: "p3", words: ["Which", "b", "c"] });
     expect(view("p3").task).toMatchObject({
       step: 2, answer: "Apricot", visibleWord: "fruit", visibleWordBy: "p2", wordCount: 2,
     });
@@ -170,6 +170,15 @@ describe("writing", () => {
     }
     expect(s.game!.sheets[0]!.words[0]).toBe("What");
     expect(s.game!.sheets[0]!.words.at(-1)).toBe("fruit?");
+  });
+
+  it("starts every question with a question word", () => {
+    const { state, ids } = lobby(9);
+    let s = ok(state, { type: "start", playerId: "p0", seating: ids });
+    for (const id of ids) s = ok(s, { type: "submitAnswer", playerId: id, answer: "Kiwi" });
+    expect(err(s, { type: "submitWords", playerId: "p0", words: ["Is", "it", "soft"] })).toMatch(/must start with What/);
+    s = ok(s, { type: "submitWords", playerId: "p0", words: ["WHERE", "is", "it"] });
+    expect(s.game!.sheets.find((sh) => sh.words.length)!.words[0]).toBe("Where");
   });
 
   it("limits how long answers and words can be", () => {
@@ -248,11 +257,11 @@ describe("writing", () => {
 
     const sheet = s.game!.sheets[0]!;
     const expected = Array.from({ length: WRITERS }, (_, i) => wordsFor(ids[i + 1]!, i + 1)).flat();
-    expected[0] = expected[0]!.replace(/^p/, "P");
     expected[QUESTION_WORDS - 1] += "?";
     expect(sheet.words).toEqual(expected);
 
-    for (let cell = 0; cell < QUESTION_WORDS; cell++) {
+    expect(ids[writerSeat(s.game!, 0, 0)]).toBe(ids[1]);
+    for (let cell = 1; cell < QUESTION_WORDS; cell++) {
       const writer = ids[writerSeat(s.game!, 0, cell)]!;
       expect(sheet.words[cell]!.toLowerCase().startsWith(`${writer}.`)).toBe(true);
     }

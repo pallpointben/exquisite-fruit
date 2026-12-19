@@ -7,7 +7,8 @@ import type { BotBrain } from "./bots.ts";
 
 const testBrain: BotBrain = {
   answer: async () => "Robot",
-  words: async ({ count, final }) => Array.from({ length: count }, (_, i) => (final && i === count - 1 ? "beep?" : "beep")),
+  words: async ({ start, count, final }) =>
+    Array.from({ length: count }, (_, i) => (start === 0 && i === 0 ? "What" : final && i === count - 1 ? "beep?" : "beep")),
   guess: async (question) => `guess-${question.length}`,
 };
 
@@ -190,7 +191,7 @@ describe("Room", () => {
         const visibleAnswers = [...answers.values()].filter((a) => serialized.includes(a));
         expect(visibleAnswers).toEqual([view.task.answer]);
 
-        const words = Array.from({ length: passSlots(pass).count }, (_, k) => `w${pass}${k}`);
+        const words = Array.from({ length: passSlots(pass).count }, (_, k) => (pass === 1 && k === 0 ? "What" : `w${pass}${k}`));
         // Alternate between Room instances to prove no state lives in memory.
         await (pass % 2 ? t.room : room2).handleMessage(c, JSON.stringify({ type: "submitWords", words }));
       }
@@ -252,7 +253,7 @@ describe("Room", () => {
     for (let pass = 1; pass <= WRITERS; pass++) {
       expect(t.lastState("c0").view).toMatchObject({ phase: "writing" });
       for (const c of humans) {
-        await t.send(c, { type: "submitWords", words: Array.from({ length: passSlots(pass).count }, () => "w") });
+        await t.send(c, { type: "submitWords", words: Array.from({ length: passSlots(pass).count }, (_, k) => (pass === 1 && k === 0 ? "What" : "w")) });
       }
       await t.room.settled();
     }
@@ -313,7 +314,7 @@ describe("Room", () => {
     await t.room.settled();
     for (let pass = 1; pass <= WRITERS; pass++) {
       for (const c of conns) {
-        await t.send(c, { type: "submitWords", words: Array.from({ length: passSlots(pass).count }, () => "w") });
+        await t.send(c, { type: "submitWords", words: Array.from({ length: passSlots(pass).count }, (_, k) => (pass === 1 && k === 0 ? "What" : "w")) });
       }
       await t.room.settled();
     }

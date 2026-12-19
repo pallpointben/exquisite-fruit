@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { cellPass, MAX_ANSWER_LENGTH, MAX_WORD_LENGTH, MIN_PLAYERS, passSlots, WRITERS, type RevealedSheet, type View } from "@exquisite-fruit/core";
+import { cellPass, MAX_ANSWER_LENGTH, MAX_WORD_LENGTH, MIN_PLAYERS, passSlots, QUESTION_STARTERS, WRITERS, type RevealedSheet, type View } from "@exquisite-fruit/core";
 import type { ClientMessage } from "@exquisite-fruit/protocol";
 import { apiUrl } from "./api.ts";
 import { handClasses, handOf } from "./hands.ts";
 import { Grid, Pile, type Cell, type FoldedRow } from "./Paper.tsx";
 import { Seating, type SeatingProps } from "./Seating.tsx";
-import { initSound, isMuted, observeSound, setMuted, type Snapshot } from "./sound.ts";
+import { initSound, observeSound, type Snapshot } from "./sound.ts";
+import { IconButton, icons, Tools } from "./Tools.tsx";
 import { useRoom } from "./useRoom.ts";
 
 type Send = (message: ClientMessage) => void;
@@ -61,6 +62,7 @@ export function RoomPage({ code, joinAs, onExit }: { code: string; joinAs?: stri
       <main className="screen">
         <div className="meta">
           <span>Room {code}</span>
+          <Tools />
         </div>
         <p className="note">There is no room {code}.</p>
         <div className="spacer" />
@@ -76,6 +78,7 @@ export function RoomPage({ code, joinAs, onExit }: { code: string; joinAs?: stri
       <main className="screen">
         <div className="meta">
           <span>Room {code}</span>
+          <Tools />
         </div>
         {notice}
       </main>
@@ -122,19 +125,6 @@ function Notepad({ children }: { children: ReactNode }) {
         <rect x="140" y="1" width="80" height="5" rx="2.5" fill="url(#metal)" />
       </svg>
     </div>
-  );
-}
-
-function SoundToggle() {
-  const [on, setOn] = useState(!isMuted());
-  function toggle() {
-    setOn(!on);
-    setMuted(on);
-  }
-  return (
-    <button className="mini" type="button" aria-pressed={on} onClick={toggle}>
-      {on ? "Sound on" : "Sound off"}
-    </button>
   );
 }
 
@@ -210,7 +200,7 @@ function JoinScreen({ code, hand, notice, busy = false, onJoin, onCancel }: {
       <form onSubmit={submit} style={{ display: "contents" }}>
         <div className="meta">
           <span>{code ? `Room ${code}` : "New room"}</span>
-          {code && <SoundToggle />}
+          <Tools />
         </div>
         {notice}
         <p className="note">Write your name to join.</p>
@@ -266,10 +256,9 @@ function Lobby({ code, view, online, notice, send }: { code: string; view: Phase
     <Screen>
       <div className="meta">
         <span>Room {code}</span>
-        <span className="tools">
+        <Tools>
           <span>{missing > 0 ? `${view.players.length} of ${MIN_PLAYERS} needed` : `${view.players.length} at the table`}</span>
-          <SoundToggle />
-        </span>
+        </Tools>
       </div>
       {notice}
       {message && <p className="note">{message}</p>}
@@ -412,10 +401,9 @@ function Meta({ ctx, extra }: { ctx: Ctx; extra?: string }) {
         Room {ctx.code}
         {extra && ` · ${extra}`}
       </span>
-      <span className="tools">
-        <SoundToggle />
+      <Tools>
         <button className="mini" type="button" onClick={ctx.openTable}>Table</button>
-      </span>
+      </Tools>
     </div>
   );
 }
@@ -460,11 +448,12 @@ function Writing({ ctx, view, notice }: { ctx: Ctx; view: Phase<"writing">; noti
   function submit(event: FormEvent) {
     event.preventDefault();
     if (task.step === 0) send({ type: "submitAnswer", answer });
-    else send({ type: "submitWords", words });
+    else if (!badStart) send({ type: "submitWords", words });
   }
 
   const cells: Cell[] = [];
   let folded: FoldedRow[] = [];
+  let badStart = false;
   let answerCell: Cell;
   if (task.step === 0) {
     answerCell = {
@@ -486,6 +475,7 @@ function Writing({ ctx, view, notice }: { ctx: Ctx; view: Phase<"writing">; noti
     }
     const first = task.step === 1;
     const last = task.step === WRITERS;
+    badStart = first && !QUESTION_STARTERS.some((q) => q.toLowerCase() === words[0]!.toLowerCase());
     // Words are single, the question starts with a capital, and its question mark is already written.
     const tidy = (value: string, k: number) => {
       let word = value.replace(/\s/g, "");
@@ -504,6 +494,7 @@ function Writing({ ctx, view, notice }: { ctx: Ctx; view: Phase<"writing">; noti
           autoFocus={k === 0}
           autoComplete="off"
           autoCapitalize={first && k === 0 ? "sentences" : "off"}
+          list={first && k === 0 ? "starters" : undefined}
         />
       );
       cells[start + k] = {
@@ -532,6 +523,16 @@ function Writing({ ctx, view, notice }: { ctx: Ctx; view: Phase<"writing">; noti
         <Meta ctx={ctx} extra={task.step === 0 ? "Your answer" : `Pass ${task.step} of ${WRITERS}`} />
         {notice}
         {task.step === 0 && <p className="note">Write an answer on your sheet. The others will write a question for it, one word each.</p>}
+        {task.step === 1 && (
+          <>
+            <p className="note">Start the question with {QUESTION_STARTERS.slice(0, -1).join(", ")} or {QUESTION_STARTERS.at(-1)}.</p>
+            <datalist id="starters">
+              {QUESTION_STARTERS.map((q) => (
+                <option key={q} value={q} />
+              ))}
+            </datalist>
+          </>
+        )}
         <div className="deskrow">
           <Pile side="out" count={outgoing(ctx, view)} />
           <Pile side="in" count={view.table[me]!.pile} />
@@ -539,7 +540,7 @@ function Writing({ ctx, view, notice }: { ctx: Ctx; view: Phase<"writing">; noti
         </div>
         <div className="spacer" />
         <div className="below">
-          <button className="act primary" type="submit">{label}</button>
+          <button className="act primary" type="submit" disabled={badStart}>{label}</button>
         </div>
       </form>
     </Screen>
@@ -577,10 +578,9 @@ function Ready({ ctx, view, notice, away }: { ctx: Ctx; view: Phase<"ready">; no
     <Screen overview>
       <div className="meta">
         <span>Room {ctx.code}</span>
-        <span className="tools">
+        <Tools>
           <span>All {n} sheets finished</span>
-          <SoundToggle />
-        </span>
+        </Tools>
       </div>
       {notice}
       <p className="lead">Every question is written. Now they get read aloud.</p>
@@ -697,7 +697,7 @@ function Reading({ ctx, view, notice, away }: { ctx: Ctx; view: Phase<"reading">
         <span>
           Room {ctx.code} · {sheetLabel}
         </span>
-        <SoundToggle />
+        <Tools />
       </div>
       {notice}
       <p className="lead">{isGuesser ? `${reader} is reading you a question.` : `${reader} is reading a question to ${guesser}.`}</p>
@@ -744,10 +744,9 @@ function LookBack({ ctx, view, onClose }: { ctx: Ctx; view: Phase<"finished">; o
         <span>
           Room {ctx.code} · All {n} sheets
         </span>
-        <span className="tools">
-          <SoundToggle />
+        <Tools>
           <button className="mini" type="button" onClick={onClose}>Back to the table</button>
-        </span>
+        </Tools>
       </div>
       <div className="lookback">
         {view.sheets.map((sheet) => {
@@ -775,10 +774,9 @@ function Finished({ ctx, view, notice, away }: { ctx: Ctx; view: Phase<"finished
     <Screen overview>
       <div className="meta">
         <span>Room {ctx.code}</span>
-        <span className="tools">
+        <Tools>
           <span>All {ctx.n} sheets read</span>
-          <SoundToggle />
-        </span>
+        </Tools>
       </div>
       {notice}
       <p className="lead">Every question has been read.</p>

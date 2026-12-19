@@ -89,7 +89,7 @@ export class Bot {
         if (view.task?.step === 0) {
           this.once("answer", { type: "submitAnswer", answer: pick(ANSWERS) });
         } else if (view.task) {
-          const words = Array.from({ length: view.task.wordCount }, () => pick(WORDS));
+          const words = Array.from({ length: view.task.wordCount }, (_, k) => (view.task!.step === 1 && k === 0 ? "What" : pick(WORDS)));
           this.once(`pass${view.task.step}`, { type: "submitWords", words });
         }
         return false;
