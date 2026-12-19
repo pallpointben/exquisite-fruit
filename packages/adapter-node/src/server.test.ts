@@ -122,6 +122,30 @@ describe("HTTP", () => {
     expect((await create("2.2.2.2")).status).toBe(200);
   });
 
+  it("only counts rooms that were actually created", async () => {
+    await app.close();
+    await start({ roomsPerWindow: 1, clientIpHeader: "fly-client-ip" });
+    const create = () => fetch(`${base}/api/rooms`, { method: "POST", headers: { "fly-client-ip": "1.1.1.1" } });
+    // Every code is taken, so creation fails without using up this client's allowance.
+    const taken = new MemoryStore();
+    await taken.save({ state: null, sessions: {} });
+    const store = backend.store.bind(backend);
+    backend.store = () => taken;
+    expect((await create()).status).toBe(503);
+    backend.store = store;
+    expect((await create()).status).toBe(200);
+  });
+
+  it("limits how often one client can look rooms up", async () => {
+    await app.close();
+    await start({ lookupsPerMinute: 2, clientIpHeader: "fly-client-ip" });
+    const lookup = (ip: string) => fetch(`${base}/api/rooms/ZZZZZ`, { headers: { "fly-client-ip": ip } });
+    expect((await lookup("1.1.1.1")).status).toBe(404);
+    expect((await lookup("1.1.1.1")).status).toBe(404);
+    expect((await lookup("1.1.1.1")).status).toBe(429);
+    expect((await lookup("2.2.2.2")).status).toBe(404);
+  });
+
   it("hides the admin API unless enabled", async () => {
     expect((await fetch(`${base}/api/admin/rooms`)).status).toBe(404);
   });
@@ -131,6 +155,27 @@ describe("WebSocket", () => {
   it("tells clients of unknown rooms that the room was not found", async () => {
     await start();
     expect(await firstMessage(`${base.replace("http", "ws")}/api/rooms/ZZZZZ/ws`)).toEqual({ type: "roomNotFound" });
+  });
+
+  it("limits how many messages one connection can send", async () => {
+    await start({ messagesPerWindow: 3 });
+    const { code } = (await (await fetch(`${base}/api/rooms`, { method: "POST" })).json()) as { code: string };
+    const replies = await new Promise<ServerMessage[]>((resolve, reject) => {
+      const ws = new WebSocket(`${base.replace("http", "ws")}/api/rooms/${code}/ws`);
+      const got: ServerMessage[] = [];
+      ws.addEventListener("error", () => reject(new Error("WebSocket error")));
+      ws.addEventListener("open", () => {
+        for (let i = 0; i < 4; i++) ws.send("not json");
+      });
+      ws.addEventListener("message", (event) => {
+        got.push(JSON.parse(String(event.data)));
+        if (got.length === 4) {
+          ws.close();
+          resolve(got);
+        }
+      });
+    });
+    expect(replies.filter((m) => m.type === "error" && m.message === "Too many messages. Slow down.")).toHaveLength(1);
   });
 
   it("plays a full game, archives it once, and shows it in the admin API", async () => {

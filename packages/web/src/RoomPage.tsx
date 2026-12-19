@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { cellPass, MAX_ANSWER_LENGTH, MAX_WORD_LENGTH, MIN_PLAYERS, passSlots, QUESTION_STARTERS, WRITERS, type RevealedSheet, type View } from "@exquisite-fruit/core";
+import { cellPass, MAX_ANSWER_LENGTH, MAX_NAME_LENGTH, MAX_WORD_LENGTH, MIN_PLAYERS, passSlots, QUESTION_STARTERS, WRITERS, type RevealedSheet, type View } from "@exquisite-fruit/core";
 import type { ClientMessage } from "@exquisite-fruit/protocol";
 import { apiUrl } from "./api.ts";
 import { handClasses, handOf } from "./hands.ts";
@@ -208,7 +208,7 @@ function JoinScreen({ code, hand, notice, busy = false, onJoin, onCancel }: {
           {code && <Invite code={code} />}
           <ol className="signup">
             <li>
-              <input className={`h ${hand}`} aria-label="Your name" value={name} onChange={(e) => setName(e.target.value)} autoFocus autoComplete="off" />
+              <input className={`h ${hand}`} aria-label="Your name" maxLength={MAX_NAME_LENGTH} value={name} onChange={(e) => setName(e.target.value)} autoFocus autoComplete="off" />
             </li>
             {Array.from({ length: MIN_PLAYERS - 1 }, (_, i) => (
               <li key={i} />

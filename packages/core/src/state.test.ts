@@ -181,6 +181,12 @@ describe("writing", () => {
     expect(s.game!.sheets.find((sh) => sh.words.length)!.words[0]).toBe("Where");
   });
 
+  it("limits how long names can be", () => {
+    const state = createRoom({ id: "p0", name: "Host" });
+    expect(err(state, { type: "join", player: { id: "p1", name: "x".repeat(31) } })).toMatch(/at most 30/);
+    ok(state, { type: "join", player: { id: "p1", name: "x".repeat(30) } });
+  });
+
   it("limits how long answers and words can be", () => {
     const { state, ids } = lobby(9);
     let s = ok(state, { type: "start", playerId: "p0", seating: ids });

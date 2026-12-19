@@ -34,9 +34,35 @@ export interface ServerOptions {
   clientIpHeader?: string;
   /** Rooms one IP may create per ROOM_WINDOW_MS. */
   roomsPerWindow?: number;
+  /** Requests to the other room endpoints one IP may make per minute. */
+  lookupsPerMinute?: number;
+  /** Messages one WebSocket connection may send per MESSAGE_WINDOW_MS. */
+  messagesPerWindow?: number;
 }
 
 const ROOM_WINDOW_MS = 10 * 60_000;
+const MESSAGE_WINDOW_MS = 10_000;
+
+/** Counts events per key over a sliding window. */
+function windowCounter(limit: number, windowMs: number) {
+  const events = new Map<string, number[]>();
+  function sweep(now: number) {
+    for (const [key, times] of events) {
+      const recent = times.filter((t) => t > now - windowMs);
+      if (recent.length) events.set(key, recent);
+      else events.delete(key);
+    }
+  }
+  return {
+    full(key: string): boolean {
+      sweep(Date.now());
+      return (events.get(key)?.length ?? 0) >= limit;
+    },
+    record(key: string): void {
+      events.set(key, [...(events.get(key) ?? []), Date.now()]);
+    },
+  };
+}
 
 const MAX_CREATE_ATTEMPTS = 10;
 const MAX_BODY_BYTES = 1024;
@@ -122,23 +148,22 @@ export function createAppServer({
   bots,
   clientIpHeader,
   roomsPerWindow = 20,
+  lookupsPerMinute = 120,
+  messagesPerWindow = 30,
 }: ServerOptions): AppServer {
   const base = basePath.replace(/\/+$/, "");
 
-  const roomsCreated = new Map<string, number[]>();
-  /** Records a room creation for this client; false once it has made too many recently. */
-  function allowRoom(req: IncomingMessage): boolean {
+  const roomsCreated = windowCounter(roomsPerWindow, ROOM_WINDOW_MS);
+  const lookups = windowCounter(lookupsPerMinute, 60_000);
+  function clientIp(req: IncomingMessage): string {
     const header = clientIpHeader && req.headers[clientIpHeader];
-    const ip = (typeof header === "string" && header) || req.socket.remoteAddress || "unknown";
-    const now = Date.now();
-    for (const [key, times] of roomsCreated) {
-      const recent = times.filter((t) => t > now - ROOM_WINDOW_MS);
-      if (recent.length) roomsCreated.set(key, recent);
-      else roomsCreated.delete(key);
-    }
-    const times = roomsCreated.get(ip) ?? [];
-    if (times.length >= roomsPerWindow) return false;
-    roomsCreated.set(ip, [...times, now]);
+    return (typeof header === "string" && header) || req.socket.remoteAddress || "unknown";
+  }
+  /** Records a lookup for this client; false once it has made too many recently. */
+  function allowLookup(req: IncomingMessage): boolean {
+    const ip = clientIp(req);
+    if (lookups.full(ip)) return false;
+    lookups.record(ip);
     return true;
   }
 
@@ -186,10 +211,14 @@ export function createAppServer({
     if (path === null) return text(res, 404, "Not found");
 
     if (path === "/api/rooms" && req.method === "POST") {
-      if (!allowRoom(req)) return text(res, 429, "Too many new rooms from here. Try again in a few minutes.");
+      const ip = clientIp(req);
+      if (roomsCreated.full(ip)) return text(res, 429, "Too many new rooms from here. Try again in a few minutes.");
       for (let attempt = 0; attempt < MAX_CREATE_ATTEMPTS; attempt++) {
         const code = newRoomCode();
-        if (await roomFor(code).room.create()) return json(res, 200, { code });
+        if (await roomFor(code).room.create()) {
+          roomsCreated.record(ip);
+          return json(res, 200, { code });
+        }
       }
       return text(res, 503, "Could not allocate a room code");
     }
@@ -204,6 +233,8 @@ export function createAppServer({
     }
 
     const membership = path.match(/^\/api\/rooms\/([^/]+)\/membership$/);
+    const roomInfo = path.match(/^\/api\/rooms\/([^/]+)(\/ws)?$/);
+    if ((membership || roomInfo) && !allowLookup(req)) return text(res, 429, "Too many requests. Try again in a minute.");
     if (membership) {
       if (req.method !== "POST") return text(res, 405, "Method not allowed");
       const code = parseRoomCode(membership[1]!);
@@ -212,11 +243,10 @@ export function createAppServer({
       return json(res, 200, { membership: entry ? await entry.room.membership(token!) : "none" });
     }
 
-    const match = path.match(/^\/api\/rooms\/([^/]+)(\/ws)?$/);
-    if (match) {
-      const code = parseRoomCode(match[1]!);
+    if (roomInfo) {
+      const code = parseRoomCode(roomInfo[1]!);
       if (!code) return text(res, 404, "Room not found");
-      if (match[2]) return text(res, 426, "Expected WebSocket");
+      if (roomInfo[2]) return text(res, 426, "Expected WebSocket");
       if (req.method !== "GET") return text(res, 405, "Method not allowed");
       const entry = await existingRoom(code);
       return entry ? json(res, 200, { code, hand: await entry.room.nextHand() }) : text(res, 404, "Room not found");
@@ -247,6 +277,10 @@ export function createAppServer({
       socket.end("HTTP/1.1 404 Not Found\r\n\r\n");
       return;
     }
+    if (!allowLookup(req)) {
+      socket.end("HTTP/1.1 429 Too Many Requests\r\n\r\n");
+      return;
+    }
     existingRoom(code).then(
       (entry) =>
         wss.handleUpgrade(req, socket, head, (ws) => {
@@ -266,7 +300,15 @@ export function createAppServer({
     connections.add(connectionId, ws);
     alive.add(ws);
     ws.on("pong", () => alive.add(ws));
+    const sent: number[] = [];
     ws.on("message", (data, isBinary) => {
+      const now = Date.now();
+      while (sent.length && sent[0]! <= now - MESSAGE_WINDOW_MS) sent.shift();
+      if (sent.length >= messagesPerWindow) {
+        connections.send(connectionId, { type: "error", message: "Too many messages. Slow down." });
+        return;
+      }
+      sent.push(now);
       if (isBinary) {
         connections.send(connectionId, { type: "error", message: "Malformed message" });
         return;

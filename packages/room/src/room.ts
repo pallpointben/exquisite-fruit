@@ -1,4 +1,4 @@
-import { apply, createRoom, MIN_PLAYERS, nextHand, viewFor, type Action, type Player, type RoomState } from "@exquisite-fruit/core";
+import { apply, createRoom, MAX_NAME_LENGTH, MIN_PLAYERS, nextHand, viewFor, type Action, type Player, type RoomState } from "@exquisite-fruit/core";
 import { parseClientMessage, type ClientMessage, type ServerMessage } from "@exquisite-fruit/protocol";
 import { nextBotMove, type BotBrain } from "./bots.ts";
 
@@ -281,8 +281,13 @@ export class Room {
       }
       state = result.state;
     } else {
-      if (!name.trim()) {
-        connections.send(connectionId, { type: "error", message: "Name is required" });
+      const error = !name.trim()
+        ? "Name is required"
+        : name.trim().length > MAX_NAME_LENGTH
+          ? `Names can be at most ${MAX_NAME_LENGTH} characters`
+          : null;
+      if (error) {
+        connections.send(connectionId, { type: "error", message: error });
         return;
       }
       state = createRoom({ id: player.id, name: name.trim() });

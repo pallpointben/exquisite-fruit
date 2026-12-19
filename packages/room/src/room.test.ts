@@ -106,6 +106,17 @@ describe("Room", () => {
     }
   });
 
+  it("refuses overly long names, including the host's", async () => {
+    const t = await setup();
+    t.connections.connect("c0");
+    await t.send("c0", { type: "join", name: "x".repeat(31) });
+    expect(t.last("c0")).toEqual({ type: "error", message: "Names can be at most 30 characters" });
+    await t.send("c0", { type: "join", name: "Host" });
+    t.connections.connect("c1");
+    await t.send("c1", { type: "join", name: "y".repeat(31) });
+    expect(t.last("c1")).toEqual({ type: "error", message: "Names can be at most 30 characters" });
+  });
+
   it("rejects malformed messages and actions before joining", async () => {
     const t = await setup();
     t.connections.connect("c0");

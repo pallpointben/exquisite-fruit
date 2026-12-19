@@ -62,6 +62,7 @@ export type Action =
 export const MAX_GUESS_LENGTH = 100;
 export const MAX_ANSWER_LENGTH = 60;
 export const MAX_WORD_LENGTH = 30;
+export const MAX_NAME_LENGTH = 30;
 /** The question's first word must be one of these. */
 export const QUESTION_STARTERS = ["What", "Which", "Who", "Whom", "Whose", "Where", "When", "Why", "How"];
 
@@ -220,6 +221,7 @@ export function apply(state: RoomState, action: Action, online?: readonly string
       if (gameInProgress(next)) return fail("Game in progress");
       const name = action.player.name.trim();
       if (!name) return fail("Name is required");
+      if (name.length > MAX_NAME_LENGTH) return fail(`Names can be at most ${MAX_NAME_LENGTH} characters`);
       if (next.players.some((p) => p.id === action.player.id)) {
         return fail("Already joined");
       }

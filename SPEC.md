@@ -125,7 +125,10 @@ Each player is the last writer on exactly one sheet.
   characters, words 30). Only replies of plain words are used; anything else
   falls back to random words. The server makes at most 600 model calls an hour
   across all rooms (about 8 full bot games), then plays with random words. Each
-  client can create at most 20 rooms per 10 minutes.
+  client can create at most 20 rooms per 10 minutes (failed attempts don't
+  count) and look rooms up or connect at most 120 times a minute; each
+  connection can send at most 30 messages per 10 seconds. Names are at most 30
+  characters.
 - When a bot is the reader, its question is shown to everyone (the answer stays
   hidden until revealed) and the host clicks Reveal and Next for it.
 - When a bot is the guesser, its guess is shown to everyone before the reveal.
