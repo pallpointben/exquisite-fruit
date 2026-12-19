@@ -7,6 +7,7 @@ import { Grid, Pile, type Cell, type FoldedRow } from "./Paper.tsx";
 import { Seating, type SeatingProps } from "./Seating.tsx";
 import { initSound, observeSound, type Snapshot } from "./sound.ts";
 import { IconButton, icons, Tools } from "./Tools.tsx";
+import { countEvent } from "./analytics.ts";
 import { useRoom } from "./useRoom.ts";
 
 type Send = (message: ClientMessage) => void;
@@ -25,6 +26,13 @@ function listNames(names: string[]): string {
   return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
+/** Counts each game once, from the host's browser. */
+function countGame(prev: View | undefined, next: View): void {
+  if (!prev || next.hostId !== next.you) return;
+  if (prev.phase !== "writing" && next.phase === "writing") countEvent("game-started");
+  if (prev.phase === "reading" && next.phase === "finished") countEvent("game-finished");
+}
+
 export function RoomPage({ code, joinAs, onExit }: { code: string; joinAs?: string; onExit: () => void }) {
   const room = useRoom(code, joinAs);
 
@@ -41,7 +49,10 @@ export function RoomPage({ code, joinAs, onExit }: { code: string; joinAs?: stri
     const snap: Snapshot = { view, online: room.online };
     // The first view after a connect or reconnect is a silent baseline.
     if (freshConnection.current) freshConnection.current = false;
-    else observeSound(prevSnap.current, snap);
+    else {
+      observeSound(prevSnap.current, snap);
+      countGame(prevSnap.current?.view, view);
+    }
     prevSnap.current = snap;
     // online always arrives together with the view it belongs to.
   }, [room.view]);
@@ -154,6 +165,7 @@ export function NewRoom({ onEnter, onCancel }: { onEnter: (code: string, name: s
       const response = await fetch(apiUrl("/rooms"), { method: "POST" });
       if (!response.ok) throw new Error(await response.text());
       const { code } = (await response.json()) as { code: string };
+      countEvent("room-created");
       onEnter(code, name);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
