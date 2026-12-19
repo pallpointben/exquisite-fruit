@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { MIN_PLAYERS, QUESTION_STARTERS } from "@exquisite-fruit/core";
+import { MIN_PLAYERS } from "@exquisite-fruit/core";
 import { isMuted, setMuted } from "./sound.ts";
 import { SheetDemo, TableDemo } from "./Demo.tsx";
 
@@ -124,22 +124,28 @@ function HowToPlay() {
         the code and a name. You need at least {MIN_PLAYERS} players, and bots can fill empty seats.
       </p>
       <ol>
-        <li>Everyone secretly writes an answer at the bottom of their own sheet: anything at all.</li>
         <li>
-          Sheets pass clockwise. On each sheet that reaches you, you see only the answer and the last word written, and
-          add the next few words of a question whose answer is that answer. Questions start with{" "}
-          {QUESTION_STARTERS.slice(0, -1).join(", ")} or {QUESTION_STARTERS.at(-1)}, one word per box.
+          Everyone secretly writes an answer to a trivia question at the bottom of their own sheet. It can be anything
+          at all. Then, pass your paper to the left.
+        </li>
+        <li>
+          Next, the chain of players to your left will collaboratively write a question for your trivia answer. The
+          player you just passed to writes the first three words of the question and passes it on. Each player after the
+          first writes an additional two words, until the final player who writes just one word ending with a question
+          mark. The catch is that each player is working with limited information: they can see only the answer at the
+          bottom, and the last word that was written for the question so far.
         </li>
       </ol>
-      <TableDemo />
-      <ol start={3}>
-        <li>After seven passes every question is finished, 14 words long, and nobody has seen a whole one.</li>
-      </ol>
       <SheetDemo />
+      <ol start={3}>
+        <li>Everyone is doing this simultaneously, so many sheets are going around the table at the same time.</li>
+      </ol>
+      <TableDemo />
       <ol start={4}>
         <li>
-          Taking turns, each player reads one finished question aloud. The player on their left, who has never seen that
-          sheet, guesses the answer. Then the reader reveals the sheet to everyone.
+          Finally, after all the questions are written, it is time to give the questions a try! The player who wrote the
+          last word of the question reads it to the player to their left, who hasn't seen any part of this question or
+          its answer. It might surprise you which questions are answerable!
         </li>
       </ol>
     </div>
