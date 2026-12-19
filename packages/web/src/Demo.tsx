@@ -56,32 +56,16 @@ export function SheetDemo() {
 }
 
 const NAMES = ["You", "Ava", "Raj", "Kim", "Leo", "Mia", "Sam", "Zoe", "Ben", "Ivy", "Max"].slice(0, MIN_PLAYERS);
-const n = NAMES.length;
 const everySeat = <T,>(value: T): Record<number, T> => Object.fromEntries(NAMES.map((_, seat) => [seat, value]));
 
 const TABLE_FRAMES: { caption: string; props: Partial<SeatingProps>; ms: number }[] = [
   { caption: "Everyone writes on a sheet", props: { sheets: everySeat("held" as const) }, ms: 1800 },
   { caption: "Sheets pass clockwise", props: { piles: everySeat(1) }, ms: 1400 },
-  { caption: "Everyone writes on a sheet", props: { sheets: everySeat("held" as const) }, ms: 1400 },
-  { caption: "Sheets pass clockwise", props: { piles: everySeat(1) }, ms: 1400 },
-  { caption: "All sheets finished", props: { sheets: everySeat("folded" as const), labels: { 0: "reads first" }, lit: [0] }, ms: 2000 },
-  ...[0, 1, 2].map((t) => ({
-    caption: "Reading aloud",
-    props: {
-      sheets: Object.fromEntries(
-        Array.from({ length: n - t }, (_, k) => [(t + k) % n, k === 0 ? ("held" as const) : ("folded" as const)]),
-      ),
-      labels: { [t]: "reading", [(t + 1) % n]: "guessing" },
-      lit: [t, (t + 1) % n],
-      center: t,
-    },
-    ms: 1800,
-  })),
 ];
 const TABLE_DURATIONS = TABLE_FRAMES.map((f) => f.ms);
 
 export function TableDemo() {
-  const frame = useFrame(TABLE_DURATIONS, 5);
+  const frame = useFrame(TABLE_DURATIONS, 1);
   const { caption, props } = TABLE_FRAMES[frame]!;
   return (
     <figure className="demo">

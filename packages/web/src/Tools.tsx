@@ -130,6 +130,9 @@ function HowToPlay() {
           add the next few words of a question whose answer is that answer. Questions start with{" "}
           {QUESTION_STARTERS.slice(0, -1).join(", ")} or {QUESTION_STARTERS.at(-1)}, one word per box.
         </li>
+      </ol>
+      <TableDemo />
+      <ol start={3}>
         <li>After seven passes every question is finished, 14 words long, and nobody has seen a whole one.</li>
       </ol>
       <SheetDemo />
@@ -139,7 +142,6 @@ function HowToPlay() {
           sheet, guesses the answer. Then the reader reveals the sheet to everyone.
         </li>
       </ol>
-      <TableDemo />
     </div>
   );
 }
