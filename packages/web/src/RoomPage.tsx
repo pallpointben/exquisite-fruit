@@ -455,6 +455,7 @@ function Writing({ ctx, view, notice }: { ctx: Ctx; view: Phase<"writing">; noti
   const { me, n, nameAt, hand, send } = ctx;
   const [words, setWords] = useState<string[]>(() => Array(task.wordCount).fill(""));
   const [answer, setAnswer] = useState("");
+  const wordInputs = useRef<(HTMLInputElement | null)[]>([]);
   const mine = hand(view.you);
 
   function submit(event: FormEvent) {
@@ -502,7 +503,28 @@ function Writing({ ctx, view, notice }: { ctx: Ctx; view: Phase<"writing">; noti
           aria-label={`Word ${k + 1} of ${count}`}
           maxLength={MAX_WORD_LENGTH}
           value={words[k]}
-          onChange={(e) => setWords((prev) => prev.map((w, j) => (j === k ? tidy(e.target.value, k) : w)))}
+          ref={(el) => {
+            wordInputs.current[k] = el;
+          }}
+          onChange={(e) => {
+            const value = e.target.value;
+            setWords((prev) => prev.map((w, j) => (j === k ? tidy(value, k) : w)));
+            if (/\s/.test(value) && k < count - 1) wordInputs.current[k + 1]?.focus();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Backspace" && words[k] === "" && k > 0) {
+              e.preventDefault();
+              const prev = wordInputs.current[k - 1];
+              prev?.focus();
+              prev?.setSelectionRange(prev.value.length, prev.value.length);
+            } else if (e.key === "Enter") {
+              const empty = words.findIndex((w) => w === "");
+              if (empty !== -1) {
+                e.preventDefault();
+                wordInputs.current[empty]?.focus();
+              }
+            }
+          }}
           autoFocus={k === 0}
           autoComplete="off"
           autoCapitalize={first && k === 0 ? "sentences" : "off"}
